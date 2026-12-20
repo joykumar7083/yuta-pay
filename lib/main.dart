@@ -2,18 +2,35 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'api.dart';
+import 'package:http/http.dart' as http;
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'developer_photo.dart';
 import 'logo.dart';
-import 'ui/app_theme.dart';
-import 'ui/login_page.dart';
-import 'ui/premium_feedback.dart';
 
 const _channel = MethodChannel('yuta_pay/native');
-const _blue = AppColors.blue;
-const _sky = AppColors.sky;
+const _blue = Color(0xFF2563EB);
+const _deep = Color(0xFF1E3A8A);
+const _sky = Color(0xFF38BDF8);
 
 void main() => runApp(const YutaPayApp());
+
+class Api {
+  String endpoint = '';
+  String token = '';
+  bool get paired => endpoint.isNotEmpty && token.isNotEmpty;
+
+  Future<Map<String, dynamic>> call(String action,
+      [Map<String, String> fields = const {}]) async {
+    final res = await http
+        .post(Uri.parse(endpoint),
+            body: {'action-companion': action, 'token': token, ...fields})
+        .timeout(const Duration(seconds: 20));
+    final data = jsonDecode(res.body);
+    return data is Map<String, dynamic> ? data : {'status': false};
+  }
+
+  static bool ok(dynamic v) => v == true || v == 'true' || v == 1;
+}
 
 class YutaPayApp extends StatelessWidget {
   const YutaPayApp({super.key});
@@ -21,7 +38,12 @@ class YutaPayApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Yuta Pay',
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.light(),
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(seedColor: _blue),
+          scaffoldBackgroundColor: const Color(0xFFF4F8FF),
+          fontFamily: 'Roboto',
+        ),
         home: const HomePage(),
       );
 }
@@ -56,56 +78,65 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     final scale = CurvedAnimation(parent: _pop, curve: Curves.elasticOut);
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          AnimatedBuilder(
-            animation: Listenable.merge([_pop, _float]),
-            builder: (_, child) => Transform.translate(
-              offset: Offset(0, -8 * _float.value),
-              child: Transform.scale(scale: scale.value, child: child),
-            ),
-            child: Container(
-              width: 184,
-              height: 184,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(44),
-                boxShadow: [
-                  BoxShadow(
-                      color: _blue.withValues(alpha: .4),
-                      blurRadius: 36,
-                      offset: const Offset(0, 18))
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(44),
-                child: Image.memory(base64Decode(logoBase64), fit: BoxFit.cover),
-              ),
-            ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFDBEAFE), Colors.white],
           ),
-          const SizedBox(height: 26),
-          FadeTransition(
-            opacity: _pop,
-            child: const Text('Payment SMS, auto verified',
-                style: TextStyle(color: AppColors.muted, fontSize: 14)),
-          ),
-          const SizedBox(height: 42),
-          SizedBox(
-            width: 180,
-            child: AnimatedBuilder(
-              animation: _bar,
-              builder: (_, __) => ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: _bar.value,
-                  minHeight: 6,
-                  backgroundColor: AppColors.soft,
-                  valueColor: const AlwaysStoppedAnimation(_blue),
+        ),
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            AnimatedBuilder(
+              animation: Listenable.merge([_pop, _float]),
+              builder: (_, child) => Transform.translate(
+                offset: Offset(0, -8 * _float.value),
+                child: Transform.scale(scale: scale.value, child: child),
+              ),
+              child: Container(
+                width: 118,
+                height: 118,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(30),
+                  boxShadow: [
+                    BoxShadow(
+                        color: _blue.withValues(alpha: .4),
+                        blurRadius: 36,
+                        offset: const Offset(0, 18))
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(30),
+                  child: Image.memory(base64Decode(logoBase64),
+                      fit: BoxFit.cover),
                 ),
               ),
             ),
-          ),
-        ]),
+            const SizedBox(height: 26),
+            FadeTransition(
+              opacity: _pop,
+              child: const Text('Payment SMS, auto verified',
+                  style: TextStyle(color: Color(0xFF64748B), fontSize: 14)),
+            ),
+            const SizedBox(height: 42),
+            SizedBox(
+              width: 180,
+              child: AnimatedBuilder(
+                animation: _bar,
+                builder: (_, __) => ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: _bar.value,
+                    minHeight: 6,
+                    backgroundColor: const Color(0xFFDBEAFE),
+                    valueColor: const AlwaysStoppedAnimation(_blue),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        ),
       ),
     );
   }
@@ -209,20 +240,22 @@ class _HomePageState extends State<HomePage>
       final granted =
           await _channel.invokeMethod<bool>('requestSmsPermission') ?? false;
       if (!granted) {
-        _toast('SMS permission is required', type: ToastType.error);
+        _toast('SMS permission lagbe');
         return;
       }
     }
     setState(() => monitoring = v);
     await _saveConfig();
     if (v) await _channel.invokeMethod('syncNow');
-    _toast(v ? 'Monitoring ON' : 'Monitoring OFF',
-        type: v ? ToastType.success : ToastType.info);
+    _toast(v ? 'Monitoring ON' : 'Monitoring OFF');
   }
 
-  void _toast(String m, {ToastType type = ToastType.info}) {
+  void _toast(String m) {
     if (!mounted) return;
-    PremiumToast.show(context, m, type: type);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(m),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))));
   }
 
   @override
@@ -231,7 +264,7 @@ class _HomePageState extends State<HomePage>
       return const SplashScreen();
     }
     if (!api.paired) {
-      return LoginPage(api: api, onPaired: () async {
+      return PairPage(api: api, onPaired: () async {
         monitoring = true;
         await _saveConfig();
         await _channel.invokeMethod('requestSmsPermission');
@@ -243,9 +276,7 @@ class _HomePageState extends State<HomePage>
     final pages = [_dashboard(), _pendingPage(), _historyPage(), _developerPage()];
     return Scaffold(
       body: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 350),
-          switchInCurve: Curves.easeOutCubic,
-          child: pages[tab]),
+          duration: const Duration(milliseconds: 350), child: pages[tab]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) {
@@ -255,14 +286,14 @@ class _HomePageState extends State<HomePage>
         destinations: const [
           NavigationDestination(
               icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
+              selectedIcon: Icon(Icons.home),
               label: 'Home'),
           NavigationDestination(
               icon: Icon(Icons.pending_actions_outlined),
               selectedIcon: Icon(Icons.pending_actions),
               label: 'Pending'),
           NavigationDestination(
-              icon: Icon(Icons.history_rounded), label: 'History'),
+              icon: Icon(Icons.history), label: 'History'),
           NavigationDestination(
               icon: Icon(Icons.code_outlined),
               selectedIcon: Icon(Icons.code),
@@ -274,73 +305,195 @@ class _HomePageState extends State<HomePage>
 
   Widget _header() {
     return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(20, 56, 20, 16),
-      child: Row(children: [
-        Container(
-          width: 46,
-          height: 46,
-          decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(15)),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(15),
-            child: Image.memory(base64Decode(logoBase64), fit: BoxFit.cover),
+      padding: const EdgeInsets.fromLTRB(20, 48, 20, 22),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(colors: [_deep, _blue, _sky]),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 46, height: 46,
+            decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha:.18), blurRadius:12, offset:const Offset(0,6))]),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.memory(base64Decode(logoBase64), fit: BoxFit.cover),
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Yuta Pay',
-                style: TextStyle(
-                    color: AppColors.ink,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800)),
-            Text(api.endpoint.replaceAll(RegExp(r'^https?://'), ''),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-          ]),
-        ),
-        AnimatedBuilder(
-          animation: _pulse,
-          builder: (_, __) => _StatusPill(online: online, pulse: _pulse.value),
-        ),
+          const SizedBox(width: 14),
+          const Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text('Yuta Pay',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w900)),
+                Text('Profess0rPay SMS Companion',
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ])),
+          AnimatedBuilder(
+            animation: _pulse,
+            builder: (_, __) => Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(.16),
+                  borderRadius: BorderRadius.circular(999)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                    width: 9, height: 9,
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: online
+                            ? Colors.greenAccent.withOpacity(.55 + .45 * _pulse.value)
+                            : Colors.redAccent)),
+                const SizedBox(width: 7),
+                Text(online ? 'Online' : 'Offline',
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700)),
+              ]),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 16),
+        Text((account['fullname'] ?? account['name'] ?? 'Connected device').toString(),
+            style: const TextStyle(color: Colors.white70, fontSize: 13)),
+        Text(api.endpoint.replaceAll(RegExp(r'^https?://'), ''),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+                color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
       ]),
     );
   }
 
-  Widget _stat(String label, dynamic value, IconData icon) {
+
+  int _count(dynamic v) {
+    if (v == null) return 0;
+    if (v is num) return v.toInt();
+    if (v is List) return v.length;
+    if (v is Map) {
+      for (final k in ['count','total','stored_count','used_count','error_count','value']) {
+        if (v[k] != null) return _count(v[k]);
+      }
+      return 0;
+    }
+    final m = RegExp(r'-?\d+').firstMatch(v.toString());
+    return m == null ? 0 : int.tryParse(m.group(0)!) ?? 0;
+  }
+
+  List<Map<String, dynamic>> get _serverSms {
+    final out = <Map<String, dynamic>>[];
+    final seen = <String>{};
+    void addList(dynamic v, String fallbackStatus) {
+      if (v is! List) return;
+      for (final e in v) {
+        if (e is! Map) continue;
+        final m = Map<String, dynamic>.from(e);
+        m['status'] = (m['status'] ?? fallbackStatus).toString();
+        final key = '${m['id'] ?? ''}|${m['message'] ?? m['body'] ?? ''}';
+        if (seen.add(key)) out.add(m);
+      }
+    }
+    final data = account['data'];
+    if (data is Map) {
+      addList(data['used'], 'used');
+      addList(data['stored'], 'unused');
+      addList(data['unused'], 'unused');
+      addList(data['error'], 'error');
+      addList(data['sms'], 'unused');
+      addList(data['list'], 'unused');
+    }
+    addList(account['used'], 'used');
+    addList(account['stored'], 'unused');
+    addList(account['unused'], 'unused');
+    addList(account['error'], 'error');
+    addList(account['sms'], 'unused');
+    addList(account['list'], 'unused');
+    addList(account['records'], 'unused');
+    if (data is List) addList(data, 'unused');
+    return out;
+  }
+
+  int _statCount(String key) {
+    final data = account['data'];
+    var v = account[key] ?? account['${key}_count'];
+    if (v == null && data is Map) v = data[key] ?? data['${key}_count'];
+    if (v == null && key == 'stored') {
+      return _serverSms.length;
+    }
+    return _count(v);
+  }
+
+  ({String label, Color fg, Color bg, IconData icon}) _statusStyle(String raw) {
+    final s = raw.toLowerCase();
+    if (s.contains('used') && !s.contains('unused')) {
+      return (label: 'Used', fg: const Color(0xFF15803D), bg: const Color(0xFFDCFCE7), icon: Icons.check_circle);
+    }
+    if (s.contains('error') || s.contains('fail') || s.contains('reject')) {
+      return (label: 'Error', fg: const Color(0xFFB91C1C), bg: const Color(0xFFFEE2E2), icon: Icons.error);
+    }
+    if (s.contains('pending') || s.contains('queue') || s.contains('await')) {
+      return (label: 'Pending', fg: const Color(0xFFB45309), bg: const Color(0xFFFEF3C7), icon: Icons.schedule);
+    }
+    if (s.contains('sent') || s.contains('sync')) {
+      return (label: 'Sent', fg: const Color(0xFF15803D), bg: const Color(0xFFDCFCE7), icon: Icons.cloud_done);
+    }
+    return (label: 'Unused', fg: _blue, bg: const Color(0xFFDBEAFE), icon: Icons.mark_email_unread_outlined);
+  }
+
+  Widget _badge(String raw) {
+    final st = _statusStyle(raw);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(color: st.bg, borderRadius: BorderRadius.circular(999)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(st.icon, size: 13, color: st.fg),
+        const SizedBox(width: 4),
+        Text(st.label, style: TextStyle(color: st.fg, fontSize: 11.5, fontWeight: FontWeight.w800)),
+      ]),
+    );
+  }
+
+  Widget _stat(String label, dynamic value, IconData icon, Color color) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: whiteCard(radius: 20),
+        padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+        decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+            boxShadow: [
+              BoxShadow(color: color.withValues(alpha: .10), blurRadius: 18, offset: const Offset(0, 8))
+            ]),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-                color: AppColors.soft,
-                borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, color: _blue, size: 20),
+            width: 36, height: 36,
+            decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(11)),
+            child: Icon(icon, color: color, size: 20),
           ),
           const SizedBox(height: 12),
-          Text('${value ?? 0}',
-              style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.ink)),
+          Text('${_count(value)}',
+              maxLines: 1,
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
+          const SizedBox(height: 2),
           Text(label,
-              style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 11.5, fontWeight: FontWeight.w600)),
         ]),
       ),
     );
   }
 
   Widget _dashboard() {
-    final name =
-        (account['fullname'] ?? account['name'] ?? 'Connected device').toString();
     return RefreshIndicator(
-      color: _blue,
       onRefresh: () async {
         await _heartbeat();
         await _refresh();
@@ -351,112 +504,104 @@ class _HomePageState extends State<HomePage>
         children: [
           _header(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              FadeSlideIn(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  const Text('Welcome back',
-                      style: TextStyle(color: AppColors.muted, fontSize: 13)),
-                  const SizedBox(height: 2),
-                  Text(name,
-                      style: const TextStyle(
-                          color: AppColors.ink,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800)),
+            padding: const EdgeInsets.all(20),
+            child: Column(children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 600),
+                builder: (_, v, child) => Opacity(
+                    opacity: v,
+                    child: Transform.translate(
+                        offset: Offset(0, 24 * (1 - v)), child: child)),
+                child: Row(children: [
+                  _stat('Stored SMS', _statCount('stored'), Icons.sms_outlined, _blue),
+                  const SizedBox(width: 12),
+                  _stat('Used', _statCount('used'), Icons.check_circle_outline, const Color(0xFF16A34A)),
+                  const SizedBox(width: 12),
+                  _stat('Errors', _statCount('error'), Icons.error_outline, const Color(0xFFDC2626)),
                 ]),
               ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                          color: _blue.withOpacity(.08),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8))
+                    ]),
+                child: Row(children: [
+                  Container(
+                      width: 48, height: 48,
+                      decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(15)),
+                      child: const Icon(Icons.radar, color: _blue)),
+                  const SizedBox(width: 14),
+                  const Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        Text('SMS Monitoring',
+                            style: TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w800)),
+                        Text('Payment SMS is sent to the gateway automatically',
+                            style: TextStyle(
+                                color: Colors.blueGrey, fontSize: 12.5)),
+                      ])),
+                  Switch(value: monitoring, onChanged: _toggleMonitoring),
+                ]),
+              ),
+              const SizedBox(height: 14),
+              Row(children: [
+                Expanded(
+                    child: FilledButton.icon(
+                        onPressed: () async {
+                          await _channel.invokeMethod('syncNow');
+                          await _refresh();
+                          _toast('Sync done');
+                        },
+                        icon: const Icon(Icons.sync),
+                        label: const Text('Sync now'),
+                        style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16))))),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: OutlinedButton.icon(
+                        onPressed: () async {
+                          api.token = '';
+                          monitoring = false;
+                          await _saveConfig();
+                          setState(() {});
+                        },
+                        icon: const Icon(Icons.link_off),
+                        label: const Text('Unpair'),
+                        style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16))))),
+              ]),
               const SizedBox(height: 18),
-              FadeSlideIn(
-                delay: const Duration(milliseconds: 80),
-                child: Row(children: [
-                  _stat('Stored SMS', account['stored'] ?? account['stored_count'],
-                      Icons.sms_outlined),
-                  const SizedBox(width: 12),
-                  _stat('Used', account['used'] ?? account['used_count'],
-                      Icons.check_circle_outline),
-                  const SizedBox(width: 12),
-                  _stat('Errors', account['error'] ?? account['error_count'],
-                      Icons.error_outline),
-                ]),
-              ),
-              const SizedBox(height: 14),
-              FadeSlideIn(
-                delay: const Duration(milliseconds: 160),
-                child: Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: whiteCard(),
-                  child: Row(children: [
-                    Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                            color: AppColors.soft,
-                            borderRadius: BorderRadius.circular(15)),
-                        child: const Icon(Icons.radar, color: _blue)),
-                    const SizedBox(width: 14),
-                    const Expanded(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                          Text('SMS Monitoring',
-                              style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.ink)),
-                          Text('Payment SMS is sent to the gateway automatically',
-                              style: TextStyle(
-                                  color: AppColors.muted, fontSize: 12.5)),
-                        ])),
-                    Switch(value: monitoring, onChanged: _toggleMonitoring),
-                  ]),
-                ),
-              ),
-              const SizedBox(height: 14),
-              FadeSlideIn(
-                delay: const Duration(milliseconds: 220),
-                child: Row(children: [
-                  Expanded(
-                      child: FilledButton.icon(
-                          onPressed: () async {
-                            await _channel.invokeMethod('syncNow');
-                            await _refresh();
-                            _toast('Sync done', type: ToastType.success);
-                          },
-                          icon: const Icon(Icons.sync),
-                          label: const Text('Sync now'))),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: OutlinedButton.icon(
-                          onPressed: () async {
-                            api.token = '';
-                            monitoring = false;
-                            await _saveConfig();
-                            setState(() {});
-                          },
-                          icon: const Icon(Icons.link_off),
-                          label: const Text('Unpair'))),
-                ]),
-              ),
-              const SizedBox(height: 22),
-              const Text('Recent SMS',
-                  style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink)),
+              const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Recent SMS',
+                      style:
+                          TextStyle(fontSize: 17, fontWeight: FontWeight.w900))),
               const SizedBox(height: 10),
-              if (records.isEmpty)
+              if (_serverSms.isEmpty && records.isEmpty)
                 const Padding(
                     padding: EdgeInsets.symmetric(vertical: 28),
-                    child: Center(
-                        child: Text('No payment SMS yet',
-                            style: TextStyle(color: AppColors.muted)))),
-              ...records.take(8).toList().asMap().entries.map((e) =>
-                  FadeSlideIn(
-                    delay: Duration(milliseconds: 60 * e.key),
-                    child: _recordTile(e.value),
-                  )),
+                    child: Text('No payment SMS yet',
+                        style: TextStyle(color: Colors.blueGrey))),
+              if (_serverSms.isNotEmpty)
+                ..._serverSms.take(8).map((r) => _smsCard(r))
+              else
+                ...records.take(8).map((r) => _recordTile(r)),
             ]),
           ),
         ],
@@ -464,41 +609,79 @@ class _HomePageState extends State<HomePage>
     );
   }
 
-  Widget _recordTile(dynamic r) {
-    final m = Map<String, dynamic>.from(r as Map);
-    final synced = m['synced'] == true;
-    final tone = synced ? AppColors.success : const Color(0xFFD97706);
+  Widget _smsCard(Map<String, dynamic> m) {
+    final sender = (m['sender'] ?? m['provider'] ?? 'SMS').toString();
+    final body = (m['message'] ?? m['body'] ?? '').toString();
+    final amountM = RegExp(r'(?:Tk\.?|BDT|৳)\s*([\d,]+\.?\d*)', caseSensitive: false).firstMatch(body);
+    final amount = amountM == null ? '' : 'Tk ${amountM.group(1)}';
+    final trxM = RegExp(r'TrxID[:\s]*([A-Za-z0-9]+)', caseSensitive: false).firstMatch(body);
+    final trx = (m['trxid'] ?? m['trx_id'] ?? trxM?.group(1) ?? '').toString();
+    final time = (m['timestamp'] ?? m['time'] ?? m['created_at'] ?? m['date'] ?? '').toString();
+    final status = (m['status'] ?? 'unused').toString();
+    final lower = sender.toLowerCase();
+    final color = lower.contains('bkash')
+        ? const Color(0xFFE2136E)
+        : lower.contains('nagad')
+            ? const Color(0xFFF97316)
+            : lower.contains('rocket')
+                ? const Color(0xFF7C3AED)
+                : _blue;
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: whiteCard(radius: 18),
-      child: Row(children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-              color: tone.withValues(alpha: .10),
-              borderRadius: BorderRadius.circular(13)),
-          child: Icon(synced ? Icons.cloud_done_rounded : Icons.cloud_upload_rounded,
-              color: tone, size: 20),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${m['sender']}',
-              style: const TextStyle(
-                  fontWeight: FontWeight.w800, color: AppColors.ink)),
-          Text('${m['body']}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
-        ])),
-        const SizedBox(width: 8),
-        Text(synced ? 'Sent' : 'Queued',
-            style: TextStyle(
-                color: tone, fontWeight: FontWeight.w800, fontSize: 12)),
+      margin: const EdgeInsets.only(bottom: 11),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+          boxShadow: [BoxShadow(color: _blue.withValues(alpha: .06), blurRadius: 16, offset: const Offset(0, 7))]),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 44, height: 44,
+            decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(14)),
+            child: Center(child: Text(sender.isEmpty ? 'S' : sender[0].toUpperCase(),
+                style: TextStyle(color: color, fontSize: 19, fontWeight: FontWeight.w900))),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(sender, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
+            if (time.isNotEmpty)
+              Text(time, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5)),
+          ])),
+          if (amount.isNotEmpty)
+            Text(amount, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          _badge(status),
+          const SizedBox(width: 8),
+          if (trx.isNotEmpty)
+            Expanded(child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(999)),
+              child: Text('TrxID  $trx', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Color(0xFF475569), fontSize: 11.5, fontWeight: FontWeight.w700)),
+            )),
+        ]),
+        if (body.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(body, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 12.5, height: 1.45)),
+        ],
       ]),
     );
+  }
+
+  Widget _recordTile(dynamic r) {
+    final m = Map<String, dynamic>.from(r as Map);
+    return _smsCard({
+      'sender': m['sender'],
+      'message': m['body'],
+      'timestamp': m['time'] ?? m['timestamp'] ?? '',
+      'status': m['synced'] == true ? 'sent' : 'pending',
+    });
   }
 
   Widget _pendingPage() {
@@ -506,62 +689,54 @@ class _HomePageState extends State<HomePage>
       _header(),
       Expanded(
         child: pending.isEmpty
-            ? Center(
+            ? const Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                      color: AppColors.soft,
-                      borderRadius: BorderRadius.circular(24)),
-                  child: const Icon(Icons.pending_actions, size: 36, color: _blue),
-                ),
-                const SizedBox(height: 14),
-                const Text('No pending payments',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w800, color: AppColors.ink)),
+                Icon(Icons.pending_actions, size: 54, color: _blue),
+                SizedBox(height: 12),
+                Text('Pending payment nai',
+                    style: TextStyle(fontWeight: FontWeight.w800)),
               ]))
             : ListView.builder(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                padding: const EdgeInsets.all(20),
                 itemCount: pending.length,
                 itemBuilder: (_, i) {
                   final p = Map<String, dynamic>.from(pending[i] as Map);
-                  final ref =
-                      (p['ref'] ?? p['reference'] ?? p['id'] ?? '').toString();
-                  return FadeSlideIn(
-                    delay: Duration(milliseconds: 60 * i),
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(18),
-                      decoration: whiteCard(radius: 20),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('৳${p['amount'] ?? ''}',
-                                style: const TextStyle(
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.ink)),
-                            const SizedBox(height: 2),
-                            Text(
+                  final ref = (p['ref'] ?? p['reference'] ?? p['id'] ?? '').toString();
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(17),
+                    decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20)),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('৳${p['amount'] ?? ''}',
+                              style: const TextStyle(
+                                  fontSize: 22, fontWeight: FontWeight.w900)),
+                          Row(children: [
+                            _badge('pending'),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(
                                 '${p['payment_method'] ?? p['method'] ?? ''} · $ref',
-                                style: const TextStyle(color: AppColors.muted)),
-                            const SizedBox(height: 16),
-                            Row(children: [
-                              Expanded(
-                                  child: FilledButton.icon(
-                                      onPressed: () => _decide(ref, 'approved'),
-                                      icon: const Icon(Icons.check),
-                                      label: const Text('Approve'))),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                  child: OutlinedButton.icon(
-                                      onPressed: () => _decide(ref, 'canceled'),
-                                      icon: const Icon(Icons.close),
-                                      label: const Text('Reject'))),
-                            ]),
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.blueGrey))),
                           ]),
-                    ),
+                          const SizedBox(height: 14),
+                          Row(children: [
+                            Expanded(
+                                child: FilledButton.icon(
+                                    onPressed: () => _decide(ref, 'approved'),
+                                    icon: const Icon(Icons.check),
+                                    label: const Text('Approve'))),
+                            const SizedBox(width: 10),
+                            Expanded(
+                                child: OutlinedButton.icon(
+                                    onPressed: () => _decide(ref, 'canceled'),
+                                    icon: const Icon(Icons.close),
+                                    label: const Text('Reject'))),
+                          ]),
+                        ]),
                   );
                 }),
       ),
@@ -569,30 +744,15 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _decide(String ref, String decision) async {
-    final approve = decision == 'approved';
-    final ok = await PremiumDialog.confirm(
-      context,
-      title: approve ? 'Approve payment?' : 'Reject payment?',
-      message: approve
-          ? 'This payment will be approved.'
-          : 'This payment will be rejected. This action cannot be undone.',
-      confirmLabel: approve ? 'Approve' : 'Reject',
-      icon: approve ? Icons.verified_rounded : Icons.cancel_rounded,
-      destructive: !approve,
-    );
-    if (!ok) return;
     try {
       final r = await api
           .call('pending-payment-decision', {'ref': ref, 'decision': decision});
-      final success = Api.ok(r['status']);
-      _toast(
-          success
-              ? 'Done'
-              : (r['message'] ?? 'Permission denied').toString(),
-          type: success ? ToastType.success : ToastType.error);
+      _toast(Api.ok(r['status'])
+          ? 'Done'
+          : (r['message'] ?? 'Permission nai').toString());
       await _refresh();
     } catch (_) {
-      _toast('Network error', type: ToastType.error);
+      _toast('Network error');
     }
   }
 
@@ -600,31 +760,35 @@ class _HomePageState extends State<HomePage>
     return Column(key: const ValueKey('history'), children: [
       _header(),
       Expanded(
-          child: records.isEmpty
-              ? const Center(
-                  child: Text('No history yet',
-                      style: TextStyle(color: AppColors.muted)))
+          child: (_serverSms.isEmpty && records.isEmpty)
+              ? const Center(child: Text('No SMS history yet'))
               : ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                  children: records.map((r) => _recordTile(r)).toList())),
+                  padding: const EdgeInsets.all(20),
+                  children: _serverSms.isNotEmpty
+                      ? _serverSms.map((r) => _smsCard(r)).toList()
+                      : records.map((r) => _recordTile(r)).toList())),
     ]);
   }
 
   Widget _developerPage() {
-    Widget row(IconData icon, String label, String value) => PressScale(
+    Widget row(IconData icon, String label, String value) => InkWell(
           onTap: () async {
             await Clipboard.setData(ClipboardData(text: value));
-            _toast('Copied: $value', type: ToastType.success);
+            _toast('Copied: $value');
           },
+          borderRadius: BorderRadius.circular(16),
           child: Container(
             padding: const EdgeInsets.all(16),
-            decoration: whiteCard(radius: 18),
+            decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFDBEAFE))),
             child: Row(children: [
               Container(
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                      color: AppColors.soft,
+                      color: const Color(0xFFEFF6FF),
                       borderRadius: BorderRadius.circular(13)),
                   child: Icon(icon, color: _blue)),
               const SizedBox(width: 14),
@@ -634,38 +798,38 @@ class _HomePageState extends State<HomePage>
                       children: [
                     Text(label,
                         style: const TextStyle(
-                            color: AppColors.faint,
+                            color: Color(0xFF94A3B8),
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 1)),
                     Text(value,
                         style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                            color: AppColors.ink)),
+                            fontWeight: FontWeight.w700, fontSize: 15)),
                   ])),
-              const Icon(Icons.copy_rounded, size: 18, color: AppColors.faint),
+              const Icon(Icons.copy, size: 18, color: Color(0xFF94A3B8)),
             ]),
           ),
         );
-    return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 56, 20, 30),
-        children: [
-      FadeSlideIn(
+    return ListView(padding: const EdgeInsets.fromLTRB(22, 54, 22, 30), children: [
+      TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 800),
+        curve: Curves.elasticOut,
+        builder: (_, v, child) => Transform.scale(scale: v, child: child),
         child: Center(
           child: Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: AppColors.line),
+                gradient: const LinearGradient(colors: [_blue, _sky]),
                 boxShadow: [
                   BoxShadow(
-                      color: _blue.withValues(alpha: .15),
-                      blurRadius: 26,
-                      offset: const Offset(0, 12))
+                      color: _blue.withValues(alpha: .4),
+                      blurRadius: 28,
+                      offset: const Offset(0, 14))
                 ]),
             child: CircleAvatar(
-              radius: 58,
+              radius: 46,
               backgroundColor: Colors.white,
               backgroundImage:
                   MemoryImage(base64Decode(developerPhotoBase64)),
@@ -676,53 +840,262 @@ class _HomePageState extends State<HomePage>
       const SizedBox(height: 20),
       const Center(
           child: Text('YUTA',
-              style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.ink))),
+              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900))),
       const Center(
           child: Text('Developer · Yuta Pay',
-              style: TextStyle(color: AppColors.muted))),
+              style: TextStyle(color: Color(0xFF64748B)))),
       const SizedBox(height: 26),
-      row(Icons.send_rounded, 'TELEGRAM', 'https://t.me/yuta_005'),
+      row(Icons.send, 'TELEGRAM', 'https://t.me/yuta_005'),
       const SizedBox(height: 12),
-      row(Icons.language_rounded, 'WEBSITE', 'https://yutadev.cv'),
+      row(Icons.language, 'WEBSITE', 'https://yutadev.cv'),
       const SizedBox(height: 12),
-      row(Icons.info_outline_rounded, 'APP VERSION', 'Yuta Pay 1.0.0'),
+      row(Icons.info_outline, 'APP VERSION', 'Yuta Pay 1.0.0'),
       const SizedBox(height: 22),
       const Center(
           child: Text('Made with care by YUTA',
-              style: TextStyle(color: AppColors.faint, fontSize: 12))),
+              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12))),
     ]);
   }
 }
 
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.online, required this.pulse});
-  final bool online;
-  final double pulse;
+
+class PairPage extends StatefulWidget {
+  final Api api;
+  final Future<void> Function() onPaired;
+  const PairPage({super.key, required this.api, required this.onPaired});
+  @override
+  State<PairPage> createState() => _PairPageState();
+}
+
+class _PairPageState extends State<PairPage> {
+  final _url = TextEditingController();
+  final _path = TextEditingController(text: '/admin');
+  final _code = TextEditingController();
+  bool _busy = false;
+  bool _scan = false;
+
+  InputDecoration _dec(String label, IconData icon, String hint) =>
+      InputDecoration(
+        labelText: label,
+        hintText: hint,
+        prefixIcon: Icon(icon, color: _blue),
+        filled: true,
+        fillColor: const Color(0xFFF8FBFF),
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFFDBEAFE))),
+        enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFFDBEAFE))),
+      );
+
+  void _toast(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(m),
+        behavior: SnackBarBehavior.floating,
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))));
+  }
+
+  Future<void> _pair(String base, String adminPath, String otp) async {
+    if (_busy) return;
+    var b = base.trim();
+    if (b.isEmpty || otp.trim().isEmpty) {
+      _toast('Gateway URL ar pairing code daw');
+      return;
+    }
+    if (!b.startsWith('http')) b = 'https://$b';
+    b = b.replaceAll(RegExp(r'/+$'), '');
+    var p = adminPath.trim();
+    if (p.isNotEmpty && !p.startsWith('/')) p = '/$p';
+    setState(() => _busy = true);
+    try {
+      widget.api.endpoint = '$b$p';
+      widget.api.token = '';
+      final r = await widget.api.call('login', {
+        'onetimepassword': otp.trim(),
+        'name': 'Yuta Pay',
+        'model': 'Android',
+        'android_level': '',
+        'app_version': '1.0.0',
+        'device_info': 'Yuta Pay 1.0.0',
+      });
+      final token = (r['token'] ?? '').toString();
+      if (Api.ok(r['status']) && token.isNotEmpty) {
+        widget.api.token = token;
+        await widget.onPaired();
+      } else {
+        widget.api.endpoint = '';
+        _toast((r['message'] ?? 'Pairing failed, notun code naw').toString());
+      }
+    } catch (_) {
+      widget.api.endpoint = '';
+      _toast('Server-e connect holo na, URL check koro');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _onQr(String raw) {
+    final parts = raw.split('----');
+    if (parts.length >= 3) {
+      setState(() => _scan = false);
+      _pair(parts[0], parts[1], parts[2]);
+    } else {
+      _toast('QR ta thik nai');
+    }
+  }
+
+  @override
+  void dispose() {
+    _url.dispose();
+    _path.dispose();
+    _code.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final c = online ? AppColors.success : AppColors.danger;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-      decoration: BoxDecoration(
-          color: c.withValues(alpha: .10),
-          borderRadius: BorderRadius.circular(999)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: c.withValues(alpha: online ? .5 + .5 * pulse : 1)),
+    if (_scan) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('QR Scan'),
+          leading: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => setState(() => _scan = false)),
         ),
-        const SizedBox(width: 6),
-        Text(online ? 'Online' : 'Offline',
-            style: TextStyle(
-                color: c, fontSize: 12, fontWeight: FontWeight.w700)),
-      ]),
+        body: MobileScanner(
+          onDetect: (capture) {
+            for (final barcode in capture.barcodes) {
+              final raw = barcode.rawValue;
+              if (raw != null && raw.isNotEmpty) {
+                _onQr(raw);
+                break;
+              }
+            }
+          },
+        ),
+      );
+    }
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFDBEAFE), Colors.white],
+          ),
+        ),
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(26, 44, 26, 30),
+            children: [
+              Center(
+                child: Container(
+                  width: 88,
+                  height: 88,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(32),
+                    boxShadow: [
+                      BoxShadow(
+                          color: _blue.withValues(alpha: .38),
+                          blurRadius: 32,
+                          offset: const Offset(0, 16))
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(32),
+                    child: Image.memory(base64Decode(logoBase64),
+                        fit: BoxFit.cover),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Center(
+                  child: Text('Yuta Pay',
+                      style: TextStyle(
+                          fontSize: 30, fontWeight: FontWeight.w900))),
+              const Center(
+                  child: Text('Login kore gateway-r sathe connect koro',
+                      style: TextStyle(color: Color(0xFF64748B)))),
+              const SizedBox(height: 30),
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: const Color(0xFFDBEAFE)),
+                  boxShadow: [
+                    BoxShadow(
+                        color: _blue.withValues(alpha: .1),
+                        blurRadius: 26,
+                        offset: const Offset(0, 12))
+                  ],
+                ),
+                child: Column(children: [
+                  TextField(
+                      controller: _url,
+                      keyboardType: TextInputType.url,
+                      decoration: _dec('Gateway URL', Icons.language,
+                          'https://pay.example.com')),
+                  const SizedBox(height: 14),
+                  TextField(
+                      controller: _path,
+                      decoration:
+                          _dec('Admin path', Icons.admin_panel_settings, '/admin')),
+                  const SizedBox(height: 14),
+                  TextField(
+                      controller: _code,
+                      keyboardType: TextInputType.number,
+                      decoration: _dec('Pairing code', Icons.key_outlined,
+                          'Admin panel theke code naw')),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => _pair(_url.text, _path.text, _code.text),
+                      icon: _busy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2.4, color: Colors.white))
+                          : const Icon(Icons.login),
+                      label: const Text('Pair & Login'),
+                      style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 17),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16))),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => setState(() => _scan = true),
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: const Text('QR Scan kore Pair koro'),
+                      style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16))),
+                    ),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 20),
+              const Center(
+                  child: Text(
+                      'Pairing code gateway admin panel-er Devices page theke paba',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5))),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
