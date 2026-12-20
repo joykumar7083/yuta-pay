@@ -1,7 +1,7 @@
 name: yuta_pay
 description: Yuta Pay - Profess0rPay SMS companion app
 publish_to: "none"
-version: 1.1.1+6
+version: 1.1.2+7
 environment:
   sdk: ">=3.3.0 <4.0.0"
 dependencies:
