@@ -237,7 +237,7 @@ class _HomePageState extends State<HomePage>
       final granted =
           await _channel.invokeMethod<bool>('requestSmsPermission') ?? false;
       if (!granted) {
-        _toast('SMS permission lagbe', type: ToastType.error);
+        _toast('SMS permission is required', type: ToastType.error);
         return;
       }
     }
@@ -432,7 +432,7 @@ class _HomePageState extends State<HomePage>
                                   fontSize: 16,
                                   fontWeight: FontWeight.w800,
                                   color: AppColors.ink)),
-                          Text('Payment SMS auto gateway-te jabe',
+                          Text('Payment SMS is sent to the gateway automatically',
                               style: TextStyle(
                                   color: AppColors.muted, fontSize: 12.5)),
                         ])),
@@ -477,7 +477,7 @@ class _HomePageState extends State<HomePage>
                 const Padding(
                     padding: EdgeInsets.symmetric(vertical: 28),
                     child: Center(
-                        child: Text('Ekhono kono payment SMS ashe nai',
+                        child: Text('No payment SMS yet',
                             style: TextStyle(color: AppColors.muted)))),
               ...records.take(8).toList().asMap().entries.map((e) =>
                   FadeSlideIn(
@@ -544,7 +544,7 @@ class _HomePageState extends State<HomePage>
                   child: const Icon(Icons.pending_actions, size: 36, color: _blue),
                 ),
                 const SizedBox(height: 14),
-                const Text('Pending payment nai',
+                const Text('No pending payments',
                     style: TextStyle(
                         fontWeight: FontWeight.w800, color: AppColors.ink)),
               ]))
@@ -601,8 +601,8 @@ class _HomePageState extends State<HomePage>
       context,
       title: approve ? 'Approve payment?' : 'Reject payment?',
       message: approve
-          ? 'Ei payment ti approve kora hobe.'
-          : 'Ei payment ti cancel kora hobe. Ei kaj undo kora jabe na.',
+          ? 'This payment will be approved.'
+          : 'This payment will be rejected. This action cannot be undone.',
       confirmLabel: approve ? 'Approve' : 'Reject',
       icon: approve ? Icons.verified_rounded : Icons.cancel_rounded,
       destructive: !approve,
@@ -615,7 +615,7 @@ class _HomePageState extends State<HomePage>
       _toast(
           success
               ? 'Done'
-              : (r['message'] ?? 'Permission nai').toString(),
+              : (r['message'] ?? 'Permission denied').toString(),
           type: success ? ToastType.success : ToastType.error);
       await _refresh();
     } catch (_) {
@@ -629,7 +629,7 @@ class _HomePageState extends State<HomePage>
       Expanded(
           child: records.isEmpty
               ? const Center(
-                  child: Text('History khali',
+                  child: Text('No history yet',
                       style: TextStyle(color: AppColors.muted)))
               : ListView(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
@@ -796,7 +796,8 @@ class _PairPageState extends State<PairPage> {
     if (_busy) return;
     var b = base.trim();
     if (b.isEmpty || otp.trim().isEmpty) {
-      _toast('Gateway URL ar pairing code daw', type: ToastType.error);
+      _toast('Please enter the gateway URL and pairing code',
+          type: ToastType.error);
       return;
     }
     if (!b.startsWith('http')) b = 'https://$b';
@@ -822,12 +823,14 @@ class _PairPageState extends State<PairPage> {
         await widget.onPaired();
       } else {
         widget.api.endpoint = '';
-        _toast((r['message'] ?? 'Pairing failed, notun code naw').toString(),
+        _toast((r['message'] ?? 'Pairing failed. Please enter a new code.')
+            .toString(),
             type: ToastType.error);
       }
     } catch (_) {
       widget.api.endpoint = '';
-      _toast('Server-e connect holo na, URL check koro', type: ToastType.error);
+      _toast('Could not connect to the server. Check the URL.',
+          type: ToastType.error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -839,7 +842,7 @@ class _PairPageState extends State<PairPage> {
       setState(() => _scan = false);
       _pair(parts[0], parts[1], parts[2]);
     } else {
-      _toast('QR ta thik nai', type: ToastType.error);
+      _toast('Invalid QR code', type: ToastType.error);
     }
   }
 
@@ -909,7 +912,7 @@ class _PairPageState extends State<PairPage> {
                         fontWeight: FontWeight.w900,
                         color: AppColors.ink)),
                 const SizedBox(height: 4),
-                const Text('Login kore gateway-r sathe connect koro',
+                const Text('Log in to connect with your gateway',
                     style: TextStyle(color: AppColors.muted)),
               ]),
             ),
@@ -935,7 +938,7 @@ class _PairPageState extends State<PairPage> {
                       controller: _code,
                       keyboardType: TextInputType.number,
                       decoration: _dec('Pairing code', Icons.key_outlined,
-                          'Admin panel theke code naw')),
+                          'Get the code from the admin panel')),
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
@@ -959,7 +962,7 @@ class _PairPageState extends State<PairPage> {
                     child: OutlinedButton.icon(
                       onPressed: () => setState(() => _scan = true),
                       icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text('QR Scan kore Pair koro'),
+                      label: const Text('Scan QR to pair'),
                     ),
                   ),
                 ]),
@@ -968,7 +971,7 @@ class _PairPageState extends State<PairPage> {
             const SizedBox(height: 20),
             const Center(
                 child: Text(
-                    'Pairing code gateway admin panel-er Devices page theke paba',
+                    'You can find the pairing code on the Devices page of the gateway admin panel',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.faint, fontSize: 12.5))),
           ],
