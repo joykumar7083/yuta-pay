@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'developer_photo.dart';
+import 'ui/premium_feedback.dart';
 
 const _channel = MethodChannel('yuta_pay/native');
 const _blue = Color(0xFF2563EB);
@@ -259,12 +260,9 @@ class _HomePageState extends State<HomePage>
     _toast(v ? 'Monitoring ON' : 'Monitoring OFF');
   }
 
-  void _toast(String m) {
+  void _toast(String m, {ToastType type = ToastType.info}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(m),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))));
+    PremiumToast.show(context, m, type: type);
   }
 
   @override
@@ -477,7 +475,7 @@ class _HomePageState extends State<HomePage>
                         onPressed: () async {
                           await _channel.invokeMethod('syncNow');
                           await _refresh();
-                          _toast('Sync done');
+                          _toast('Sync done', type: ToastType.success);
                         },
                         icon: const Icon(Icons.sync),
                         label: const Text('Sync now'),
@@ -608,15 +606,29 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _decide(String ref, String decision) async {
+    final approve = decision == 'approved';
+    final ok = await PremiumDialog.confirm(
+      context,
+      title: approve ? 'Approve payment?' : 'Reject payment?',
+      message: approve
+          ? 'Ei payment ti approve kora hobe.'
+          : 'Ei payment ti cancel kora hobe. Ei kaj undo kora jabe na.',
+      confirmLabel: approve ? 'Approve' : 'Reject',
+      icon: approve ? Icons.verified_rounded : Icons.cancel_rounded,
+      destructive: !approve,
+    );
+    if (!ok) return;
     try {
       final r = await api
           .call('pending-payment-decision', {'ref': ref, 'decision': decision});
-      _toast(Api.ok(r['status'])
+      final success = Api.ok(r['status']);
+      _toast(success
           ? 'Done'
-          : (r['message'] ?? 'Permission nai').toString());
+          : (r['message'] ?? 'Permission nai').toString(),
+          type: success ? ToastType.success : ToastType.error);
       await _refresh();
     } catch (_) {
-      _toast('Network error');
+      _toast('Network error', type: ToastType.error);
     }
   }
 
@@ -636,7 +648,7 @@ class _HomePageState extends State<HomePage>
     Widget row(IconData icon, String label, String value) => InkWell(
           onTap: () async {
             await Clipboard.setData(ClipboardData(text: value));
-            _toast('Copied: $value');
+            _toast('Copied: $value', type: ToastType.success);
           },
           borderRadius: BorderRadius.circular(16),
           child: Container(
@@ -751,20 +763,16 @@ class _PairPageState extends State<PairPage> {
             borderSide: const BorderSide(color: Color(0xFFDBEAFE))),
       );
 
-  void _toast(String m) {
+  void _toast(String m, {ToastType type = ToastType.info}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(m),
-        behavior: SnackBarBehavior.floating,
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))));
+    PremiumToast.show(context, m, type: type);
   }
 
   Future<void> _pair(String base, String adminPath, String otp) async {
     if (_busy) return;
     var b = base.trim();
     if (b.isEmpty || otp.trim().isEmpty) {
-      _toast('Gateway URL ar pairing code daw');
+      _toast('Gateway URL ar pairing code daw', type: ToastType.error);
       return;
     }
     if (!b.startsWith('http')) b = 'https://$b';
@@ -786,14 +794,16 @@ class _PairPageState extends State<PairPage> {
       final token = (r['token'] ?? '').toString();
       if (Api.ok(r['status']) && token.isNotEmpty) {
         widget.api.token = token;
+        _toast('Paired successfully', type: ToastType.success);
         await widget.onPaired();
       } else {
         widget.api.endpoint = '';
-        _toast((r['message'] ?? 'Pairing failed, notun code naw').toString());
+        _toast((r['message'] ?? 'Pairing failed, notun code naw').toString(),
+            type: ToastType.error);
       }
     } catch (_) {
       widget.api.endpoint = '';
-      _toast('Server-e connect holo na, URL check koro');
+      _toast('Server-e connect holo na, URL check koro', type: ToastType.error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -805,7 +815,7 @@ class _PairPageState extends State<PairPage> {
       setState(() => _scan = false);
       _pair(parts[0], parts[1], parts[2]);
     } else {
-      _toast('QR ta thik nai');
+      _toast('QR ta thik nai', type: ToastType.error);
     }
   }
 
