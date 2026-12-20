@@ -1,0 +1,63 @@
+name: Build Yuta Pay APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android platform
+        run: flutter create --platforms=android --org com.yuta --project-name yuta_pay .
+      - name: Set minSdk 26
+        run: |
+          for f in android/app/build.gradle android/app/build.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i -E 's/minSdk(Version)?[[:space:]]*=?[[:space:]]*(flutter\.minSdkVersion|[0-9]+)/minSdk = 26/' "$f"
+            fi
+          done
+      - name: Install native SMS integration
+        run: |
+          mkdir -p android/app/src/main/kotlin/com/yuta/yuta_pay
+          cp native/android/MainActivity.kt android/app/src/main/kotlin/com/yuta/yuta_pay/MainActivity.kt
+          cp native/android/SmsSync.kt android/app/src/main/kotlin/com/yuta/yuta_pay/SmsSync.kt
+          cp native/android/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+      - name: Generate launcher icon (white-blue Y)
+        run: |
+          pip install -q pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          import os
+          for name, size in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
+              img = Image.new("RGB", (size, size), (37, 99, 235))
+              d = ImageDraw.Draw(img)
+              for i in range(size):
+                  d.line([(0,i),(size,i)], fill=(30+int(26*i/size), 58+int(90*i/size), 138+int(110*i/size)))
+              try:
+                  font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", int(size*0.62))
+              except Exception:
+                  font = ImageFont.load_default()
+              d.text((size/2, size/2), "Y", font=font, fill=(255,255,255), anchor="mm")
+              os.makedirs(f"android/app/src/main/res/mipmap-{name}", exist_ok=True)
+              img.save(f"android/app/src/main/res/mipmap-{name}/ic_launcher.png")
+          PY
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Build APK
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuta-pay-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
