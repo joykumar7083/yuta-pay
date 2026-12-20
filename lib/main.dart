@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'developer_photo.dart';
+import 'logo.dart';
 
 const _channel = MethodChannel('yuta_pay/native');
 const _blue = Color(0xFF2563EB);
@@ -94,39 +95,29 @@ class _SplashScreenState extends State<SplashScreen>
                 child: Transform.scale(scale: scale.value, child: child),
               ),
               child: Container(
-                width: 96,
-                height: 96,
+                width: 184,
+                height: 184,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [_blue, _sky]),
-                  borderRadius: BorderRadius.circular(28),
+                  borderRadius: BorderRadius.circular(44),
                   boxShadow: [
                     BoxShadow(
-                        color: _blue.withValues(alpha: .45),
-                        blurRadius: 32,
-                        offset: const Offset(0, 16))
+                        color: _blue.withValues(alpha: .4),
+                        blurRadius: 36,
+                        offset: const Offset(0, 18))
                   ],
                 ),
-                child: const Center(
-                    child: Text('Y',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 50,
-                            fontWeight: FontWeight.w900))),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(44),
+                  child: Image.memory(base64Decode(logoBase64),
+                      fit: BoxFit.cover),
+                ),
               ),
             ),
             const SizedBox(height: 26),
             FadeTransition(
               opacity: _pop,
-              child: const Column(children: [
-                Text('Yuta Pay',
-                    style: TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFF0F172A))),
-                SizedBox(height: 6),
-                Text('Payment SMS, auto verified',
-                    style: TextStyle(color: Color(0xFF64748B), fontSize: 14)),
-              ]),
+              child: const Text('Payment SMS, auto verified',
+                  style: TextStyle(color: Color(0xFF64748B), fontSize: 14)),
             ),
             const SizedBox(height: 42),
             SizedBox(
@@ -855,24 +846,22 @@ class _PairPageState extends State<PairPage> {
             children: [
               Center(
                 child: Container(
-                  width: 82,
-                  height: 82,
+                  width: 132,
+                  height: 132,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [_blue, _sky]),
-                    borderRadius: BorderRadius.circular(25),
+                    borderRadius: BorderRadius.circular(32),
                     boxShadow: [
                       BoxShadow(
-                          color: _blue.withValues(alpha: .42),
-                          blurRadius: 30,
-                          offset: const Offset(0, 15))
+                          color: _blue.withValues(alpha: .38),
+                          blurRadius: 32,
+                          offset: const Offset(0, 16))
                     ],
                   ),
-                  child: const Center(
-                      child: Text('Y',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 42,
-                              fontWeight: FontWeight.w900))),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(32),
+                    child: Image.memory(base64Decode(logoBase64),
+                        fit: BoxFit.cover),
+                  ),
                 ),
               ),
               const SizedBox(height: 20),
