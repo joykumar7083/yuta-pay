@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
-import 'package:mobile_scanner/mobile_scanner.dart';
+import 'api.dart';
 import 'developer_photo.dart';
 import 'ui/app_theme.dart';
+import 'ui/login_page.dart';
 import 'ui/premium_feedback.dart';
 
 const _channel = MethodChannel('yuta_pay/native');
@@ -13,24 +13,6 @@ const _blue = AppColors.blue;
 const _sky = AppColors.sky;
 
 void main() => runApp(const YutaPayApp());
-
-class Api {
-  String endpoint = '';
-  String token = '';
-  bool get paired => endpoint.isNotEmpty && token.isNotEmpty;
-
-  Future<Map<String, dynamic>> call(String action,
-      [Map<String, String> fields = const {}]) async {
-    final res = await http
-        .post(Uri.parse(endpoint),
-            body: {'action-companion': action, 'token': token, ...fields})
-        .timeout(const Duration(seconds: 20));
-    final data = jsonDecode(res.body);
-    return data is Map<String, dynamic> ? data : {'status': false};
-  }
-
-  static bool ok(dynamic v) => v == true || v == 'true' || v == 1;
-}
 
 class YutaPayApp extends StatelessWidget {
   const YutaPayApp({super.key});
@@ -259,7 +241,7 @@ class _HomePageState extends State<HomePage>
       return const SplashScreen();
     }
     if (!api.paired) {
-      return PairPage(api: api, onPaired: () async {
+      return LoginPage(api: api, onPaired: () async {
         monitoring = true;
         await _saveConfig();
         await _channel.invokeMethod('requestSmsPermission');
@@ -750,233 +732,6 @@ class _StatusPill extends StatelessWidget {
             style: TextStyle(
                 color: c, fontSize: 12, fontWeight: FontWeight.w700)),
       ]),
-    );
-  }
-}
-
-class PairPage extends StatefulWidget {
-  final Api api;
-  final Future<void> Function() onPaired;
-  const PairPage({super.key, required this.api, required this.onPaired});
-  @override
-  State<PairPage> createState() => _PairPageState();
-}
-
-class _PairPageState extends State<PairPage> {
-  final _url = TextEditingController();
-  final _path = TextEditingController(text: '/admin');
-  final _code = TextEditingController();
-  bool _busy = false;
-  bool _scan = false;
-
-  InputDecoration _dec(String label, IconData icon, String hint) =>
-      InputDecoration(
-        labelText: label,
-        hintText: hint,
-        prefixIcon: Icon(icon, color: _blue),
-        filled: true,
-        fillColor: const Color(0xFFF8FAFC),
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: AppColors.line)),
-        enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: AppColors.line)),
-        focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: _blue, width: 1.5)),
-      );
-
-  void _toast(String m, {ToastType type = ToastType.info}) {
-    if (!mounted) return;
-    PremiumToast.show(context, m, type: type);
-  }
-
-  Future<void> _pair(String base, String adminPath, String otp) async {
-    if (_busy) return;
-    var b = base.trim();
-    if (b.isEmpty || otp.trim().isEmpty) {
-      _toast('Please enter the gateway URL and pairing code',
-          type: ToastType.error);
-      return;
-    }
-    if (!b.startsWith('http')) b = 'https://$b';
-    b = b.replaceAll(RegExp(r'/+$'), '');
-    var p = adminPath.trim();
-    if (p.isNotEmpty && !p.startsWith('/')) p = '/$p';
-    setState(() => _busy = true);
-    try {
-      widget.api.endpoint = '$b$p';
-      widget.api.token = '';
-      final r = await widget.api.call('login', {
-        'onetimepassword': otp.trim(),
-        'name': 'Yuta Pay',
-        'model': 'Android',
-        'android_level': '',
-        'app_version': '1.0.0',
-        'device_info': 'Yuta Pay 1.0.0',
-      });
-      final token = (r['token'] ?? '').toString();
-      if (Api.ok(r['status']) && token.isNotEmpty) {
-        widget.api.token = token;
-        _toast('Paired successfully', type: ToastType.success);
-        await widget.onPaired();
-      } else {
-        widget.api.endpoint = '';
-        _toast((r['message'] ?? 'Pairing failed. Please enter a new code.')
-            .toString(),
-            type: ToastType.error);
-      }
-    } catch (_) {
-      widget.api.endpoint = '';
-      _toast('Could not connect to the server. Check the URL.',
-          type: ToastType.error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  void _onQr(String raw) {
-    final parts = raw.split('----');
-    if (parts.length >= 3) {
-      setState(() => _scan = false);
-      _pair(parts[0], parts[1], parts[2]);
-    } else {
-      _toast('Invalid QR code', type: ToastType.error);
-    }
-  }
-
-  @override
-  void dispose() {
-    _url.dispose();
-    _path.dispose();
-    _code.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_scan) {
-      return Scaffold(
-        appBar: AppBar(
-          title: const Text('QR Scan'),
-          leading: IconButton(
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => setState(() => _scan = false)),
-        ),
-        body: MobileScanner(
-          onDetect: (capture) {
-            for (final barcode in capture.barcodes) {
-              final raw = barcode.rawValue;
-              if (raw != null && raw.isNotEmpty) {
-                _onQr(raw);
-                break;
-              }
-            }
-          },
-        ),
-      );
-    }
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 40, 24, 30),
-          children: [
-            FadeSlideIn(
-              child: Column(children: [
-                Container(
-                  width: 78,
-                  height: 78,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [_blue, _sky]),
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(
-                          color: _blue.withValues(alpha: .32),
-                          blurRadius: 26,
-                          offset: const Offset(0, 12))
-                    ],
-                  ),
-                  child: const Center(
-                      child: Text('Y',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 40,
-                              fontWeight: FontWeight.w900))),
-                ),
-                const SizedBox(height: 18),
-                const Text('Yuta Pay',
-                    style: TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.ink)),
-                const SizedBox(height: 4),
-                const Text('Log in to connect with your gateway',
-                    style: TextStyle(color: AppColors.muted)),
-              ]),
-            ),
-            const SizedBox(height: 28),
-            FadeSlideIn(
-              delay: const Duration(milliseconds: 120),
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: whiteCard(radius: 24),
-                child: Column(children: [
-                  TextField(
-                      controller: _url,
-                      keyboardType: TextInputType.url,
-                      decoration: _dec('Gateway URL', Icons.language,
-                          'https://pay.example.com')),
-                  const SizedBox(height: 14),
-                  TextField(
-                      controller: _path,
-                      decoration: _dec(
-                          'Admin path', Icons.admin_panel_settings, '/admin')),
-                  const SizedBox(height: 14),
-                  TextField(
-                      controller: _code,
-                      keyboardType: TextInputType.number,
-                      decoration: _dec('Pairing code', Icons.key_outlined,
-                          'Get the code from the admin panel')),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : () => _pair(_url.text, _path.text, _code.text),
-                      icon: _busy
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2.4, color: Colors.white))
-                          : const Icon(Icons.login),
-                      label: const Text('Pair & Login'),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () => setState(() => _scan = true),
-                      icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text('Scan QR to pair'),
-                    ),
-                  ),
-                ]),
-              ),
-            ),
-            const SizedBox(height: 20),
-            const Center(
-                child: Text(
-                    'You can find the pairing code on the Devices page of the gateway admin panel',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.faint, fontSize: 12.5))),
-          ],
-        ),
-      ),
     );
   }
 }
