@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:image_picker/image_picker.dart';
 import 'developer_photo.dart';
 import 'logo.dart';
 
@@ -240,14 +241,14 @@ class _HomePageState extends State<HomePage>
       final granted =
           await _channel.invokeMethod<bool>('requestSmsPermission') ?? false;
       if (!granted) {
-        _toast('SMS permission lagbe');
+        _toast('SMS permission is required');
         return;
       }
     }
     setState(() => monitoring = v);
     await _saveConfig();
     if (v) await _channel.invokeMethod('syncNow');
-    _toast(v ? 'Monitoring ON' : 'Monitoring OFF');
+    _toast(v ? 'Monitoring on' : 'Monitoring off');
   }
 
   void _toast(String m) {
@@ -693,7 +694,7 @@ class _HomePageState extends State<HomePage>
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.pending_actions, size: 54, color: _blue),
                 SizedBox(height: 12),
-                Text('Pending payment nai',
+                Text('No pending payments',
                     style: TextStyle(fontWeight: FontWeight.w800)),
               ]))
             : ListView.builder(
@@ -749,7 +750,7 @@ class _HomePageState extends State<HomePage>
           .call('pending-payment-decision', {'ref': ref, 'decision': decision});
       _toast(Api.ok(r['status'])
           ? 'Done'
-          : (r['message'] ?? 'Permission nai').toString());
+          : (r['message'] ?? 'Permission denied').toString());
       await _refresh();
     } catch (_) {
       _toast('Network error');
@@ -873,6 +874,7 @@ class _PairPageState extends State<PairPage> {
   final _code = TextEditingController();
   bool _busy = false;
   bool _scan = false;
+  bool _advanced = false;
 
   InputDecoration _dec(String label, IconData icon, String hint) =>
       InputDecoration(
@@ -902,7 +904,7 @@ class _PairPageState extends State<PairPage> {
     if (_busy) return;
     var b = base.trim();
     if (b.isEmpty || otp.trim().isEmpty) {
-      _toast('Gateway URL ar pairing code daw');
+      _toast('Enter the gateway URL and pairing code');
       return;
     }
     if (!b.startsWith('http')) b = 'https://$b';
@@ -927,13 +929,31 @@ class _PairPageState extends State<PairPage> {
         await widget.onPaired();
       } else {
         widget.api.endpoint = '';
-        _toast((r['message'] ?? 'Pairing failed, notun code naw').toString());
+        _toast((r['message'] ?? 'Pairing failed. Generate a new code.').toString());
       }
     } catch (_) {
       widget.api.endpoint = '';
-      _toast('Server-e connect holo na, URL check koro');
+      _toast('Could not connect to the server. Check the URL.');
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pickQrImage() async {
+    try {
+      final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (picked == null) return;
+      final capture = await MobileScannerController().analyzeImage(picked.path);
+      final raw = (capture != null && capture.barcodes.isNotEmpty)
+          ? capture.barcodes.first.rawValue
+          : null;
+      if (raw != null && raw.isNotEmpty) {
+        _onQr(raw);
+      } else {
+        _toast('No QR code found in this image');
+      }
+    } catch (_) {
+      _toast('Could not read this image');
     }
   }
 
@@ -943,7 +963,7 @@ class _PairPageState extends State<PairPage> {
       setState(() => _scan = false);
       _pair(parts[0], parts[1], parts[2]);
     } else {
-      _toast('QR ta thik nai');
+      _toast('This QR code is not valid');
     }
   }
 
@@ -1017,7 +1037,7 @@ class _PairPageState extends State<PairPage> {
                       style: TextStyle(
                           fontSize: 30, fontWeight: FontWeight.w900))),
               const Center(
-                  child: Text('Login kore gateway-r sathe connect koro',
+                  child: Text('Sign in to connect your gateway',
                       style: TextStyle(color: Color(0xFF64748B)))),
               const SizedBox(height: 30),
               Container(
@@ -1039,17 +1059,27 @@ class _PairPageState extends State<PairPage> {
                       keyboardType: TextInputType.url,
                       decoration: _dec('Gateway URL', Icons.language,
                           'https://pay.example.com')),
-                  const SizedBox(height: 14),
-                  TextField(
-                      controller: _path,
-                      decoration:
-                          _dec('Admin path', Icons.admin_panel_settings, '/admin')),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _advanced = !_advanced),
+                      icon: Icon(_advanced ? Icons.expand_less : Icons.tune, size: 17),
+                      label: const Text('Advanced'),
+                    ),
+                  ),
+                  if (_advanced) ...[
+                    TextField(
+                        controller: _path,
+                        decoration: _dec('Admin path (optional)',
+                            Icons.admin_panel_settings, '/admin')),
+                    const SizedBox(height: 14),
+                  ],
                   const SizedBox(height: 14),
                   TextField(
                       controller: _code,
                       keyboardType: TextInputType.number,
                       decoration: _dec('Pairing code', Icons.key_outlined,
-                          'Admin panel theke code naw')),
+                          'Code from admin panel')),
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
@@ -1077,7 +1107,20 @@ class _PairPageState extends State<PairPage> {
                     child: OutlinedButton.icon(
                       onPressed: () => setState(() => _scan = true),
                       icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text('QR Scan kore Pair koro'),
+                      label: const Text('Scan QR to Pair'),
+                      style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16))),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _busy ? null : _pickQrImage,
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Upload QR from Gallery'),
                       style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
@@ -1089,7 +1132,7 @@ class _PairPageState extends State<PairPage> {
               const SizedBox(height: 20),
               const Center(
                   child: Text(
-                      'Pairing code gateway admin panel-er Devices page theke paba',
+                      'Get the pairing code from the Devices page in your gateway admin panel',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5))),
             ],
