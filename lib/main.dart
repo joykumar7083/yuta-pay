@@ -620,7 +620,7 @@ class _PairPageState extends State<PairPage> {
                     color: Colors.white,
                     fontSize: 32,
                     fontWeight: FontWeight.w900)),
-            const Text('Gateway-r sathe phone connect koro',
+            const Text('Login kore gateway-r sathe connect koro',
                 style: TextStyle(color: Colors.white70)),
           ]),
         ),
@@ -632,7 +632,7 @@ class _PairPageState extends State<PairPage> {
               child: FilledButton.icon(
                   onPressed: busy ? null : _scan,
                   icon: const Icon(Icons.qr_code_scanner),
-                  label: const Text('QR Scan kore pair koro'),
+                  label: const Text('QR Scan kore login koro'),
                   style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 17),
                       shape: RoundedRectangleBorder(
@@ -677,7 +677,7 @@ class _PairPageState extends State<PairPage> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white))
                       : const Icon(Icons.link),
-                  label: const Text('Connect'),
+                  label: const Text('Login / Pair Device'),
                   style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 17),
                       shape: RoundedRectangleBorder(
