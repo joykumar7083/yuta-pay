@@ -13,6 +13,12 @@ const _blue = Color(0xFF2563EB);
 const _deep = Color(0xFF1E3A8A);
 const _sky = Color(0xFF38BDF8);
 
+class StatusStyle {
+  final String label; final Color fg; final Color bg; final IconData icon;
+  const StatusStyle(this.label, this.fg, this.bg, this.icon);
+}
+
+final themeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
 void main() => runApp(const YutaPayApp());
 
 class Api {
@@ -36,16 +42,30 @@ class Api {
 class YutaPayApp extends StatelessWidget {
   const YutaPayApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Yuta Pay',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(seedColor: _blue),
-          scaffoldBackgroundColor: const Color(0xFFF4F8FF),
-          fontFamily: 'Roboto',
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+        valueListenable: themeMode,
+        builder: (_, mode, __) => MaterialApp(
+          title: 'Yuta Pay',
+          debugShowCheckedModeBanner: false,
+          themeMode: mode,
+          theme: ThemeData(
+            useMaterial3: true,
+            colorScheme: ColorScheme.fromSeed(seedColor: _blue),
+            scaffoldBackgroundColor: const Color(0xFFF4F8FF),
+            cardColor: Colors.white,
+            fontFamily: 'Roboto',
+          ),
+          darkTheme: ThemeData(
+            useMaterial3: true,
+            brightness: Brightness.dark,
+            colorScheme: ColorScheme.fromSeed(
+                seedColor: _blue, brightness: Brightness.dark),
+            scaffoldBackgroundColor: const Color(0xFF0B1220),
+            cardColor: const Color(0xFF131E33),
+            fontFamily: 'Roboto',
+          ),
+          home: const HomePage(),
         ),
-        home: const HomePage(),
       );
 }
 
@@ -157,6 +177,7 @@ class _HomePageState extends State<HomePage>
   bool online = false;
   bool monitoring = false;
   int tab = 0;
+  String smsFilter = 'All';
   Map<String, dynamic> account = {};
   List<dynamic> pending = [];
   List<dynamic> records = [];
@@ -274,7 +295,7 @@ class _HomePageState extends State<HomePage>
         await _refresh();
       });
     }
-    final pages = [_dashboard(), _pendingPage(), _historyPage(), _developerPage()];
+    final pages = [_dashboard(), _storedPage(), _errorsPage(), _pendingPage(), _developerPage()];
     return Scaffold(
       body: AnimatedSwitcher(
           duration: const Duration(milliseconds: 350), child: pages[tab]),
@@ -290,11 +311,17 @@ class _HomePageState extends State<HomePage>
               selectedIcon: Icon(Icons.home),
               label: 'Home'),
           NavigationDestination(
+              icon: Icon(Icons.sms_outlined),
+              selectedIcon: Icon(Icons.sms),
+              label: 'Stored'),
+          NavigationDestination(
+              icon: Icon(Icons.error_outline),
+              selectedIcon: Icon(Icons.error),
+              label: 'Errors'),
+          NavigationDestination(
               icon: Icon(Icons.pending_actions_outlined),
               selectedIcon: Icon(Icons.pending_actions),
               label: 'Pending'),
-          NavigationDestination(
-              icon: Icon(Icons.history), label: 'History'),
           NavigationDestination(
               icon: Icon(Icons.code_outlined),
               selectedIcon: Icon(Icons.code),
@@ -337,6 +364,18 @@ class _HomePageState extends State<HomePage>
                 Text('Profess0rPay SMS Companion',
                     style: TextStyle(color: Colors.white70, fontSize: 12)),
               ])),
+          ValueListenableBuilder<ThemeMode>(
+            valueListenable: themeMode,
+            builder: (_, mode, __) => IconButton(
+              onPressed: () => themeMode.value =
+                  mode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
+              icon: Icon(
+                  mode == ThemeMode.dark
+                      ? Icons.light_mode_outlined
+                      : Icons.dark_mode_outlined,
+                  color: Colors.white),
+            ),
+          ),
           AnimatedBuilder(
             animation: _pulse,
             builder: (_, __) => Container(
@@ -432,21 +471,21 @@ class _HomePageState extends State<HomePage>
     return _count(v);
   }
 
-  ({String label, Color fg, Color bg, IconData icon}) _statusStyle(String raw) {
+  StatusStyle _statusStyle(String raw) {
     final s = raw.toLowerCase();
     if (s.contains('used') && !s.contains('unused')) {
-      return (label: 'Used', fg: const Color(0xFF15803D), bg: const Color(0xFFDCFCE7), icon: Icons.check_circle);
+      return StatusStyle('Used', const Color(0xFF15803D), const Color(0xFFDCFCE7), Icons.check_circle);
     }
     if (s.contains('error') || s.contains('fail') || s.contains('reject')) {
-      return (label: 'Error', fg: const Color(0xFFB91C1C), bg: const Color(0xFFFEE2E2), icon: Icons.error);
+      return StatusStyle('Error', const Color(0xFFB91C1C), const Color(0xFFFEE2E2), Icons.error);
     }
     if (s.contains('pending') || s.contains('queue') || s.contains('await')) {
-      return (label: 'Pending', fg: const Color(0xFFB45309), bg: const Color(0xFFFEF3C7), icon: Icons.schedule);
+      return StatusStyle('Pending', const Color(0xFFB45309), const Color(0xFFFEF3C7), Icons.schedule);
     }
     if (s.contains('sent') || s.contains('sync')) {
-      return (label: 'Sent', fg: const Color(0xFF15803D), bg: const Color(0xFFDCFCE7), icon: Icons.cloud_done);
+      return StatusStyle('Sent', const Color(0xFF15803D), const Color(0xFFDCFCE7), Icons.cloud_done);
     }
-    return (label: 'Unused', fg: _blue, bg: const Color(0xFFDBEAFE), icon: Icons.mark_email_unread_outlined);
+    return StatusStyle('Unused', _blue, const Color(0xFFDBEAFE), Icons.mark_email_unread_outlined);
   }
 
   Widget _badge(String raw) {
@@ -467,7 +506,7 @@ class _HomePageState extends State<HomePage>
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
         decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: const Color(0xFFE2E8F0)),
             boxShadow: [
@@ -507,6 +546,30 @@ class _HomePageState extends State<HomePage>
           Padding(
             padding: const EdgeInsets.all(20),
             child: Column(children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: BoxDecoration(
+                    color: online ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
+                    borderRadius: BorderRadius.circular(14)),
+                child: Row(children: [
+                  Icon(online ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+                      size: 18,
+                      color: online ? const Color(0xFF15803D) : const Color(0xFFB91C1C)),
+                  const SizedBox(width: 9),
+                  Expanded(
+                      child: Text(
+                          online
+                              ? 'SMS sync is active and connected'
+                              : 'SMS sync is offline. Check your connection.',
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: online
+                                  ? const Color(0xFF14532D)
+                                  : const Color(0xFF7F1D1D)))),
+                ]),
+              ),
+              const SizedBox(height: 14),
               TweenAnimationBuilder<double>(
                 tween: Tween(begin: 0, end: 1),
                 duration: const Duration(milliseconds: 600),
@@ -526,7 +589,7 @@ class _HomePageState extends State<HomePage>
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: Theme.of(context).cardColor,
                     borderRadius: BorderRadius.circular(22),
                     boxShadow: [
                       BoxShadow(
@@ -599,10 +662,9 @@ class _HomePageState extends State<HomePage>
                     padding: EdgeInsets.symmetric(vertical: 28),
                     child: Text('No payment SMS yet',
                         style: TextStyle(color: Colors.blueGrey))),
-              if (_serverSms.isNotEmpty)
-                ..._serverSms.take(8).map((r) => _smsCard(r))
-              else
-                ...records.take(8).map((r) => _recordTile(r)),
+              ...(_serverSms.isNotEmpty
+                  ? _serverSms.take(8).map((r) => _smsCard(r))
+                  : records.take(8).map((r) => _recordTile(r))),
             ]),
           ),
         ],
@@ -631,7 +693,7 @@ class _HomePageState extends State<HomePage>
       margin: const EdgeInsets.only(bottom: 11),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: const Color(0xFFE2E8F0)),
           boxShadow: [BoxShadow(color: _blue.withValues(alpha: .06), blurRadius: 16, offset: const Offset(0, 7))]),
@@ -707,7 +769,7 @@ class _HomePageState extends State<HomePage>
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(17),
                     decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: Theme.of(context).cardColor,
                         borderRadius: BorderRadius.circular(20)),
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -757,17 +819,94 @@ class _HomePageState extends State<HomePage>
     }
   }
 
-  Widget _historyPage() {
-    return Column(key: const ValueKey('history'), children: [
+  Widget _storedPage() {
+    final all = _serverSms;
+    final list = smsFilter == 'All'
+        ? all
+        : all.where((m) => _statusStyle((m['status'] ?? '').toString()).label == smsFilter).toList();
+    return Column(key: const ValueKey('stored'), children: [
+      _header(),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+        child: Row(children: [
+          const Expanded(
+              child: Text('Stored SMS',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900))),
+          _badge('unused'),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Row(
+          children: ['All', 'Used', 'Unused'].map((f) => Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(f),
+                  selected: smsFilter == f,
+                  onSelected: (_) => setState(() => smsFilter = f),
+                ),
+              )).toList(),
+        ),
+      ),
+      Expanded(
+        child: list.isEmpty
+            ? const Center(child: Text('No stored SMS yet'))
+            : RefreshIndicator(
+                onRefresh: _refresh,
+                child: ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: list.map((r) => _smsCard(r)).toList()),
+              ),
+      ),
+    ]);
+  }
+
+  Widget _errorsPage() {
+    final errors = _serverSms
+        .where((m) => _statusStyle((m['status'] ?? '').toString()).label == 'Error')
+        .toList();
+    return Column(key: const ValueKey('errors'), children: [
       _header(),
       Expanded(
-          child: (_serverSms.isEmpty && records.isEmpty)
-              ? const Center(child: Text('No SMS history yet'))
-              : ListView(
-                  padding: const EdgeInsets.all(20),
-                  children: _serverSms.isNotEmpty
-                      ? _serverSms.map((r) => _smsCard(r)).toList()
-                      : records.map((r) => _recordTile(r)).toList())),
+        child: ListView(padding: const EdgeInsets.all(20), children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFFFECACA))),
+            child: const Row(children: [
+              Icon(Icons.info_outline, color: Color(0xFFDC2626)),
+              SizedBox(width: 12),
+              Expanded(
+                  child: Text(
+                      'Invalid or unmatched SMS appear here. Only whitelisted payment senders are synced.',
+                      style: TextStyle(color: Color(0xFF7F1D1D), fontSize: 13, height: 1.45))),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          if (errors.isEmpty)
+            const Padding(
+                padding: EdgeInsets.symmetric(vertical: 36),
+                child: Center(child: Text('No errors. Everything looks good.')))
+          else
+            ...errors.map((r) => _smsCard(r)),
+          const SizedBox(height: 8),
+          const Text('Whitelisted senders',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: ['bKash', 'Nagad', 'Rocket', 'Upay', 'Tap', 'CellFin', 'Bank']
+                .map((w) => Chip(
+                      avatar: const Icon(Icons.verified_user_outlined, size: 16, color: _blue),
+                      label: Text(w),
+                    ))
+                .toList(),
+          ),
+        ]),
+      ),
     ]);
   }
 
@@ -781,7 +920,7 @@ class _HomePageState extends State<HomePage>
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-                color: Colors.white,
+                color: Theme.of(context).cardColor,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: const Color(0xFFDBEAFE))),
             child: Row(children: [
