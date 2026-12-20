@@ -720,3 +720,246 @@ class _HomePageState extends State<HomePage>
   }
 }
 
+
+class PairPage extends StatefulWidget {
+  final Api api;
+  final Future<void> Function() onPaired;
+  const PairPage({super.key, required this.api, required this.onPaired});
+  @override
+  State<PairPage> createState() => _PairPageState();
+}
+
+class _PairPageState extends State<PairPage> {
+  final _url = TextEditingController();
+  final _path = TextEditingController(text: '/admin');
+  final _code = TextEditingController();
+  bool _busy = false;
+  bool _scan = false;
+
+  InputDecoration _dec(String label, IconData icon, String hint) =>
+      InputDecoration(
+        labelText: label,
+        hintText: hint,
+        prefixIcon: Icon(icon, color: _blue),
+        filled: true,
+        fillColor: const Color(0xFFF8FBFF),
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFFDBEAFE))),
+        enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFFDBEAFE))),
+      );
+
+  void _toast(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(m),
+        behavior: SnackBarBehavior.floating,
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))));
+  }
+
+  Future<void> _pair(String base, String adminPath, String otp) async {
+    if (_busy) return;
+    var b = base.trim();
+    if (b.isEmpty || otp.trim().isEmpty) {
+      _toast('Gateway URL ar pairing code daw');
+      return;
+    }
+    if (!b.startsWith('http')) b = 'https://$b';
+    b = b.replaceAll(RegExp(r'/+$'), '');
+    var p = adminPath.trim();
+    if (p.isNotEmpty && !p.startsWith('/')) p = '/$p';
+    setState(() => _busy = true);
+    try {
+      widget.api.endpoint = '$b$p';
+      widget.api.token = '';
+      final r = await widget.api.call('login', {
+        'onetimepassword': otp.trim(),
+        'name': 'Yuta Pay',
+        'model': 'Android',
+        'android_level': '',
+        'app_version': '1.0.0',
+        'device_info': 'Yuta Pay 1.0.0',
+      });
+      final token = (r['token'] ?? '').toString();
+      if (Api.ok(r['status']) && token.isNotEmpty) {
+        widget.api.token = token;
+        await widget.onPaired();
+      } else {
+        widget.api.endpoint = '';
+        _toast((r['message'] ?? 'Pairing failed, notun code naw').toString());
+      }
+    } catch (_) {
+      widget.api.endpoint = '';
+      _toast('Server-e connect holo na, URL check koro');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _onQr(String raw) {
+    final parts = raw.split('----');
+    if (parts.length >= 3) {
+      setState(() => _scan = false);
+      _pair(parts[0], parts[1], parts[2]);
+    } else {
+      _toast('QR ta thik nai');
+    }
+  }
+
+  @override
+  void dispose() {
+    _url.dispose();
+    _path.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_scan) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('QR Scan'),
+          leading: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => setState(() => _scan = false)),
+        ),
+        body: MobileScanner(
+          onDetect: (capture) {
+            for (final barcode in capture.barcodes) {
+              final raw = barcode.rawValue;
+              if (raw != null && raw.isNotEmpty) {
+                _onQr(raw);
+                break;
+              }
+            }
+          },
+        ),
+      );
+    }
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFDBEAFE), Colors.white],
+          ),
+        ),
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(26, 44, 26, 30),
+            children: [
+              Center(
+                child: Container(
+                  width: 82,
+                  height: 82,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [_blue, _sky]),
+                    borderRadius: BorderRadius.circular(25),
+                    boxShadow: [
+                      BoxShadow(
+                          color: _blue.withValues(alpha: .42),
+                          blurRadius: 30,
+                          offset: const Offset(0, 15))
+                    ],
+                  ),
+                  child: const Center(
+                      child: Text('Y',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 42,
+                              fontWeight: FontWeight.w900))),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Center(
+                  child: Text('Yuta Pay',
+                      style: TextStyle(
+                          fontSize: 30, fontWeight: FontWeight.w900))),
+              const Center(
+                  child: Text('Login kore gateway-r sathe connect koro',
+                      style: TextStyle(color: Color(0xFF64748B)))),
+              const SizedBox(height: 30),
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: const Color(0xFFDBEAFE)),
+                  boxShadow: [
+                    BoxShadow(
+                        color: _blue.withValues(alpha: .1),
+                        blurRadius: 26,
+                        offset: const Offset(0, 12))
+                  ],
+                ),
+                child: Column(children: [
+                  TextField(
+                      controller: _url,
+                      keyboardType: TextInputType.url,
+                      decoration: _dec('Gateway URL', Icons.language,
+                          'https://pay.example.com')),
+                  const SizedBox(height: 14),
+                  TextField(
+                      controller: _path,
+                      decoration:
+                          _dec('Admin path', Icons.admin_panel_settings, '/admin')),
+                  const SizedBox(height: 14),
+                  TextField(
+                      controller: _code,
+                      keyboardType: TextInputType.number,
+                      decoration: _dec('Pairing code', Icons.key_outlined,
+                          'Admin panel theke code naw')),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => _pair(_url.text, _path.text, _code.text),
+                      icon: _busy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2.4, color: Colors.white))
+                          : const Icon(Icons.login),
+                      label: const Text('Pair & Login'),
+                      style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 17),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16))),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => setState(() => _scan = true),
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: const Text('QR Scan kore Pair koro'),
+                      style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16))),
+                    ),
+                  ),
+                ]),
+              ),
+              const SizedBox(height: 20),
+              const Center(
+                  child: Text(
+                      'Pairing code gateway admin panel-er Devices page theke paba',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
