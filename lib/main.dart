@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'developer_photo.dart';
 
 const _channel = MethodChannel('yuta_pay/native');
 const _blue = Color(0xFF2563EB);
@@ -46,6 +47,110 @@ class YutaPayApp extends StatelessWidget {
       );
 }
 
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen>
+    with TickerProviderStateMixin {
+  late final AnimationController _pop = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 900))
+    ..forward();
+  late final AnimationController _float = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1600))
+    ..repeat(reverse: true);
+  late final AnimationController _bar = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 2200))
+    ..forward();
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    _float.dispose();
+    _bar.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = CurvedAnimation(parent: _pop, curve: Curves.elasticOut);
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFDBEAFE), Colors.white],
+          ),
+        ),
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            AnimatedBuilder(
+              animation: Listenable.merge([_pop, _float]),
+              builder: (_, child) => Transform.translate(
+                offset: Offset(0, -8 * _float.value),
+                child: Transform.scale(scale: scale.value, child: child),
+              ),
+              child: Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [_blue, _sky]),
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: [
+                    BoxShadow(
+                        color: _blue.withValues(alpha: .45),
+                        blurRadius: 32,
+                        offset: const Offset(0, 16))
+                  ],
+                ),
+                child: const Center(
+                    child: Text('Y',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 50,
+                            fontWeight: FontWeight.w900))),
+              ),
+            ),
+            const SizedBox(height: 26),
+            FadeTransition(
+              opacity: _pop,
+              child: const Column(children: [
+                Text('Yuta Pay',
+                    style: TextStyle(
+                        fontSize: 34,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF0F172A))),
+                SizedBox(height: 6),
+                Text('Payment SMS, auto verified',
+                    style: TextStyle(color: Color(0xFF64748B), fontSize: 14)),
+              ]),
+            ),
+            const SizedBox(height: 42),
+            SizedBox(
+              width: 180,
+              child: AnimatedBuilder(
+                animation: _bar,
+                builder: (_, __) => ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: _bar.value,
+                    minHeight: 6,
+                    backgroundColor: const Color(0xFFDBEAFE),
+                    valueColor: const AlwaysStoppedAnimation(_blue),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
   @override
@@ -56,6 +161,7 @@ class _HomePageState extends State<HomePage>
     with SingleTickerProviderStateMixin {
   final api = Api();
   bool loading = true;
+  bool splashDone = false;
   bool online = false;
   bool monitoring = false;
   int tab = 0;
@@ -82,6 +188,9 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _load() async {
+    Future.delayed(const Duration(milliseconds: 2200), () {
+      if (mounted) setState(() => splashDone = true);
+    });
     try {
       final cfg = await _channel.invokeMapMethod<String, dynamic>('getConfig');
       api.endpoint = (cfg?['endpoint'] ?? '').toString();
@@ -160,8 +269,8 @@ class _HomePageState extends State<HomePage>
 
   @override
   Widget build(BuildContext context) {
-    if (loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (loading || !splashDone) {
+      return const SplashScreen();
     }
     if (!api.paired) {
       return PairPage(api: api, onPaired: () async {
@@ -173,7 +282,7 @@ class _HomePageState extends State<HomePage>
         await _refresh();
       });
     }
-    final pages = [_dashboard(), _pendingPage(), _historyPage()];
+    final pages = [_dashboard(), _pendingPage(), _historyPage(), _developerPage()];
     return Scaffold(
       body: AnimatedSwitcher(
           duration: const Duration(milliseconds: 350), child: pages[tab]),
@@ -194,6 +303,10 @@ class _HomePageState extends State<HomePage>
               label: 'Pending'),
           NavigationDestination(
               icon: Icon(Icons.history), label: 'History'),
+          NavigationDestination(
+              icon: Icon(Icons.code_outlined),
+              selectedIcon: Icon(Icons.code),
+              label: 'Developer'),
         ],
       ),
     );
@@ -518,198 +631,92 @@ class _HomePageState extends State<HomePage>
                   children: records.map((r) => _recordTile(r)).toList())),
     ]);
   }
-}
 
-class PairPage extends StatefulWidget {
-  final Api api;
-  final Future<void> Function() onPaired;
-  const PairPage({super.key, required this.api, required this.onPaired});
-  @override
-  State<PairPage> createState() => _PairPageState();
-}
-
-class _PairPageState extends State<PairPage> {
-  final url = TextEditingController();
-  final path = TextEditingController(text: '/admin');
-  final code = TextEditingController();
-  bool busy = false;
-
-  Future<void> _pair(String base, String adminPath, String otp) async {
-    setState(() => busy = true);
-    try {
-      var b = base.trim().replaceAll(RegExp(r'/+$'), '');
-      if (!b.startsWith('http')) b = 'https://$b';
-      var p = adminPath.trim();
-      if (!p.startsWith('/')) p = '/$p';
-      widget.api.endpoint = '$b$p';
-      widget.api.token = '';
-      final r = await widget.api.call('login', {
-        'onetimepassword': otp.trim(),
-        'name': 'Yuta Pay',
-        'model': 'Android',
-        'android_level': '0',
-        'app_version': '1.0.0',
-        'device_info': 'Yuta Pay companion',
-      });
-      if (Api.ok(r['status']) && (r['token'] ?? '').toString().isNotEmpty) {
-        widget.api.token = r['token'].toString();
-        await widget.onPaired();
-      } else {
-        _msg((r['message'] ?? 'Pairing failed, fresh code daw').toString());
-      }
-    } catch (_) {
-      _msg('Server-e connect holo na, URL check koro');
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  void _msg(String m) => ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(m), behavior: SnackBarBehavior.floating));
-
-  Future<void> _scan() async {
-    final result = await Navigator.push<String>(
-        context, MaterialPageRoute(builder: (_) => const ScanPage()));
-    if (result == null) return;
-    final parts = result.split('----');
-    if (parts.length >= 3) {
-      await _pair(parts[0], parts[1], parts[2]);
-    } else {
-      _msg('QR format thik nai');
-    }
-  }
-
-  InputDecoration _dec(String label, IconData icon, String hint) =>
-      InputDecoration(
-        labelText: label,
-        hintText: hint,
-        prefixIcon: Icon(icon, color: _blue),
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide.none),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: ListView(padding: EdgeInsets.zero, children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(24, 70, 24, 40),
-          decoration: const BoxDecoration(
-              gradient: LinearGradient(colors: [_deep, _blue, _sky]),
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(36))),
-          child: Column(children: [
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: .6, end: 1),
-              duration: const Duration(milliseconds: 700),
-              curve: Curves.elasticOut,
-              builder: (_, v, child) => Transform.scale(scale: v, child: child),
-              child: Container(
-                  width: 84, height: 84,
+  Widget _developerPage() {
+    Widget row(IconData icon, String label, String value) => InkWell(
+          onTap: () async {
+            await Clipboard.setData(ClipboardData(text: value));
+            _toast('Copied: $value');
+          },
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFDBEAFE))),
+            child: Row(children: [
+              Container(
+                  width: 42,
+                  height: 42,
                   decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(.18),
-                      borderRadius: BorderRadius.circular(26)),
-                  child: const Icon(Icons.account_balance_wallet,
-                      color: Colors.white, size: 46)),
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(13)),
+                  child: Icon(icon, color: _blue)),
+              const SizedBox(width: 14),
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text(label,
+                        style: const TextStyle(
+                            color: Color(0xFF94A3B8),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1)),
+                    Text(value,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 15)),
+                  ])),
+              const Icon(Icons.copy, size: 18, color: Color(0xFF94A3B8)),
+            ]),
+          ),
+        );
+    return ListView(padding: const EdgeInsets.fromLTRB(22, 54, 22, 30), children: [
+      TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 800),
+        curve: Curves.elasticOut,
+        builder: (_, v, child) => Transform.scale(scale: v, child: child),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(colors: [_blue, _sky]),
+                boxShadow: [
+                  BoxShadow(
+                      color: _blue.withValues(alpha: .4),
+                      blurRadius: 28,
+                      offset: const Offset(0, 14))
+                ]),
+            child: CircleAvatar(
+              radius: 58,
+              backgroundColor: Colors.white,
+              backgroundImage:
+                  MemoryImage(base64Decode(developerPhotoBase64)),
             ),
-            const SizedBox(height: 18),
-            const Text('Yuta Pay',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 32,
-                    fontWeight: FontWeight.w900)),
-            const Text('Login kore gateway-r sathe connect koro',
-                style: TextStyle(color: Colors.white70)),
-          ]),
+          ),
         ),
-        Padding(
-          padding: const EdgeInsets.all(22),
-          child: Column(children: [
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                  onPressed: busy ? null : _scan,
-                  icon: const Icon(Icons.qr_code_scanner),
-                  label: const Text('QR Scan kore login koro'),
-                  style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 17),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(17)))),
-            ),
-            const Padding(
-                padding: EdgeInsets.symmetric(vertical: 18),
-                child: Row(children: [
-                  Expanded(child: Divider()),
-                  Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Text('ba manual',
-                          style: TextStyle(color: Colors.blueGrey))),
-                  Expanded(child: Divider()),
-                ])),
-            TextField(
-                controller: url,
-                keyboardType: TextInputType.url,
-                decoration: _dec('Gateway URL', Icons.language,
-                    'https://pay.example.com')),
-            const SizedBox(height: 12),
-            TextField(
-                controller: path,
-                decoration: _dec('Admin path', Icons.admin_panel_settings, '/admin')),
-            const SizedBox(height: 12),
-            TextField(
-                controller: code,
-                keyboardType: TextInputType.number,
-                maxLength: 10,
-                decoration:
-                    _dec('Pairing code (10 digit)', Icons.pin, '1234567890')),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                  onPressed: busy
-                      ? null
-                      : () => _pair(url.text, path.text, code.text),
-                  icon: busy
-                      ? const SizedBox(
-                          width: 18, height: 18,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.link),
-                  label: const Text('Login / Pair Device'),
-                  style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 17),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(17)))),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-                'Admin panel > Devices theke QR / pairing code paba. Code karo sathe share koro na.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.blueGrey, fontSize: 12.5)),
-          ]),
-        ),
-      ]),
-    );
+      ),
+      const SizedBox(height: 20),
+      const Center(
+          child: Text('YUTA',
+              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900))),
+      const Center(
+          child: Text('Developer · Yuta Pay',
+              style: TextStyle(color: Color(0xFF64748B)))),
+      const SizedBox(height: 26),
+      row(Icons.send, 'TELEGRAM', 'https://t.me/yuta_005'),
+      const SizedBox(height: 12),
+      row(Icons.language, 'WEBSITE', 'https://yutadev.cv'),
+      const SizedBox(height: 12),
+      row(Icons.info_outline, 'APP VERSION', 'Yuta Pay 1.0.0'),
+      const SizedBox(height: 22),
+      const Center(
+          child: Text('Made with care by YUTA',
+              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12))),
+    ]);
   }
 }
 
-class ScanPage extends StatelessWidget {
-  const ScanPage({super.key});
-  @override
-  Widget build(BuildContext context) {
-    bool done = false;
-    return Scaffold(
-      appBar: AppBar(title: const Text('QR Scan')),
-      body: MobileScanner(onDetect: (capture) {
-        if (done) return;
-        final v = capture.barcodes.firstOrNull?.rawValue;
-        if (v != null && v.isNotEmpty) {
-          done = true;
-          Navigator.pop(context, v);
-        }
-      }),
-    );
-  }
-}
