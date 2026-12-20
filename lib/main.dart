@@ -5,12 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'developer_photo.dart';
+import 'ui/app_theme.dart';
 import 'ui/premium_feedback.dart';
 
 const _channel = MethodChannel('yuta_pay/native');
-const _blue = Color(0xFF2563EB);
-const _deep = Color(0xFF1E3A8A);
-const _sky = Color(0xFF38BDF8);
+const _blue = AppColors.blue;
+const _sky = AppColors.sky;
 
 void main() => runApp(const YutaPayApp());
 
@@ -38,12 +38,7 @@ class YutaPayApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Yuta Pay',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(seedColor: _blue),
-          scaffoldBackgroundColor: const Color(0xFFF4F8FF),
-          fontFamily: 'Roboto',
-        ),
+        theme: AppTheme.light(),
         home: const HomePage(),
       );
 }
@@ -78,75 +73,67 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     final scale = CurvedAnimation(parent: _pop, curve: Curves.elasticOut);
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFDBEAFE), Colors.white],
+      backgroundColor: Colors.white,
+      body: Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          AnimatedBuilder(
+            animation: Listenable.merge([_pop, _float]),
+            builder: (_, child) => Transform.translate(
+              offset: Offset(0, -8 * _float.value),
+              child: Transform.scale(scale: scale.value, child: child),
+            ),
+            child: Container(
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [_blue, _sky]),
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: [
+                  BoxShadow(
+                      color: _blue.withValues(alpha: .35),
+                      blurRadius: 30,
+                      offset: const Offset(0, 14))
+                ],
+              ),
+              child: const Center(
+                  child: Text('Y',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 50,
+                          fontWeight: FontWeight.w900))),
+            ),
           ),
-        ),
-        child: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            AnimatedBuilder(
-              animation: Listenable.merge([_pop, _float]),
-              builder: (_, child) => Transform.translate(
-                offset: Offset(0, -8 * _float.value),
-                child: Transform.scale(scale: scale.value, child: child),
-              ),
-              child: Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [_blue, _sky]),
-                  borderRadius: BorderRadius.circular(28),
-                  boxShadow: [
-                    BoxShadow(
-                        color: _blue.withValues(alpha: .45),
-                        blurRadius: 32,
-                        offset: const Offset(0, 16))
-                  ],
-                ),
-                child: const Center(
-                    child: Text('Y',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 50,
-                            fontWeight: FontWeight.w900))),
-              ),
-            ),
-            const SizedBox(height: 26),
-            FadeTransition(
-              opacity: _pop,
-              child: const Column(children: [
-                Text('Yuta Pay',
-                    style: TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFF0F172A))),
-                SizedBox(height: 6),
-                Text('Payment SMS, auto verified',
-                    style: TextStyle(color: Color(0xFF64748B), fontSize: 14)),
-              ]),
-            ),
-            const SizedBox(height: 42),
-            SizedBox(
-              width: 180,
-              child: AnimatedBuilder(
-                animation: _bar,
-                builder: (_, __) => ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: _bar.value,
-                    minHeight: 6,
-                    backgroundColor: const Color(0xFFDBEAFE),
-                    valueColor: const AlwaysStoppedAnimation(_blue),
-                  ),
+          const SizedBox(height: 26),
+          FadeTransition(
+            opacity: _pop,
+            child: const Column(children: [
+              Text('Yuta Pay',
+                  style: TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.ink)),
+              SizedBox(height: 6),
+              Text('Payment SMS, auto verified',
+                  style: TextStyle(color: AppColors.muted, fontSize: 14)),
+            ]),
+          ),
+          const SizedBox(height: 42),
+          SizedBox(
+            width: 180,
+            child: AnimatedBuilder(
+              animation: _bar,
+              builder: (_, __) => ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  value: _bar.value,
+                  minHeight: 6,
+                  backgroundColor: AppColors.soft,
+                  valueColor: const AlwaysStoppedAnimation(_blue),
                 ),
               ),
             ),
-          ]),
-        ),
+          ),
+        ]),
       ),
     );
   }
@@ -250,14 +237,15 @@ class _HomePageState extends State<HomePage>
       final granted =
           await _channel.invokeMethod<bool>('requestSmsPermission') ?? false;
       if (!granted) {
-        _toast('SMS permission lagbe');
+        _toast('SMS permission lagbe', type: ToastType.error);
         return;
       }
     }
     setState(() => monitoring = v);
     await _saveConfig();
     if (v) await _channel.invokeMethod('syncNow');
-    _toast(v ? 'Monitoring ON' : 'Monitoring OFF');
+    _toast(v ? 'Monitoring ON' : 'Monitoring OFF',
+        type: v ? ToastType.success : ToastType.info);
   }
 
   void _toast(String m, {ToastType type = ToastType.info}) {
@@ -283,7 +271,9 @@ class _HomePageState extends State<HomePage>
     final pages = [_dashboard(), _pendingPage(), _historyPage(), _developerPage()];
     return Scaffold(
       body: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 350), child: pages[tab]),
+          duration: const Duration(milliseconds: 350),
+          switchInCurve: Curves.easeOutCubic,
+          child: pages[tab]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) {
@@ -293,14 +283,14 @@ class _HomePageState extends State<HomePage>
         destinations: const [
           NavigationDestination(
               icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
+              selectedIcon: Icon(Icons.home_rounded),
               label: 'Home'),
           NavigationDestination(
               icon: Icon(Icons.pending_actions_outlined),
               selectedIcon: Icon(Icons.pending_actions),
               label: 'Pending'),
           NavigationDestination(
-              icon: Icon(Icons.history), label: 'History'),
+              icon: Icon(Icons.history_rounded), label: 'History'),
           NavigationDestination(
               icon: Icon(Icons.code_outlined),
               selectedIcon: Icon(Icons.code),
@@ -312,67 +302,36 @@ class _HomePageState extends State<HomePage>
 
   Widget _header() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(22, 54, 22, 26),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [_deep, _blue, _sky]),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(
-            width: 50, height: 50,
-            decoration: BoxDecoration(
-                color: Colors.white.withOpacity(.18),
-                borderRadius: BorderRadius.circular(16)),
-            child: const Icon(Icons.account_balance_wallet,
-                color: Colors.white, size: 28),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text('Yuta Pay',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900)),
-                Text('Profess0rPay SMS Companion',
-                    style: TextStyle(color: Colors.white70, fontSize: 12)),
-              ])),
-          AnimatedBuilder(
-            animation: _pulse,
-            builder: (_, __) => Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(.16),
-                  borderRadius: BorderRadius.circular(999)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Container(
-                    width: 9, height: 9,
-                    decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: online
-                            ? Colors.greenAccent.withOpacity(.55 + .45 * _pulse.value)
-                            : Colors.redAccent)),
-                const SizedBox(width: 7),
-                Text(online ? 'Online' : 'Offline',
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700)),
-              ]),
-            ),
-          ),
-        ]),
-        const SizedBox(height: 22),
-        Text((account['fullname'] ?? account['name'] ?? 'Connected device').toString(),
-            style: const TextStyle(color: Colors.white70, fontSize: 13)),
-        Text(api.endpoint.replaceAll(RegExp(r'^https?://'), ''),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-                color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(20, 56, 20, 16),
+      child: Row(children: [
+        Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+              color: AppColors.soft,
+              borderRadius: BorderRadius.circular(15)),
+          child: const Icon(Icons.account_balance_wallet_rounded,
+              color: _blue, size: 24),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Yuta Pay',
+                style: TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800)),
+            Text(api.endpoint.replaceAll(RegExp(r'^https?://'), ''),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+          ]),
+        ),
+        AnimatedBuilder(
+          animation: _pulse,
+          builder: (_, __) => _StatusPill(online: online, pulse: _pulse.value),
+        ),
       ]),
     );
   }
@@ -381,29 +340,34 @@ class _HomePageState extends State<HomePage>
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                  color: _blue.withOpacity(.08),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8))
-            ]),
+        decoration: whiteCard(radius: 20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, color: _blue, size: 22),
-          const SizedBox(height: 10),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+                color: AppColors.soft,
+                borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, color: _blue, size: 20),
+          ),
+          const SizedBox(height: 12),
           Text('${value ?? 0}',
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+              style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.ink)),
           Text(label,
-              style: const TextStyle(color: Colors.blueGrey, fontSize: 12)),
+              style: const TextStyle(color: AppColors.muted, fontSize: 12)),
         ]),
       ),
     );
   }
 
   Widget _dashboard() {
+    final name =
+        (account['fullname'] ?? account['name'] ?? 'Connected device').toString();
     return RefreshIndicator(
+      color: _blue,
       onRefresh: () async {
         await _heartbeat();
         await _refresh();
@@ -414,15 +378,25 @@ class _HomePageState extends State<HomePage>
         children: [
           _header(),
           Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(children: [
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 600),
-                builder: (_, v, child) => Opacity(
-                    opacity: v,
-                    child: Transform.translate(
-                        offset: Offset(0, 24 * (1 - v)), child: child)),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FadeSlideIn(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  const Text('Welcome back',
+                      style: TextStyle(color: AppColors.muted, fontSize: 13)),
+                  const SizedBox(height: 2),
+                  Text(name,
+                      style: const TextStyle(
+                          color: AppColors.ink,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800)),
+                ]),
+              ),
+              const SizedBox(height: 18),
+              FadeSlideIn(
+                delay: const Duration(milliseconds: 80),
                 child: Row(children: [
                   _stat('Stored SMS', account['stored'] ?? account['stored_count'],
                       Icons.sms_outlined),
@@ -434,84 +408,82 @@ class _HomePageState extends State<HomePage>
                       Icons.error_outline),
                 ]),
               ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(22),
-                    boxShadow: [
-                      BoxShadow(
-                          color: _blue.withOpacity(.08),
-                          blurRadius: 18,
-                          offset: const Offset(0, 8))
-                    ]),
-                child: Row(children: [
-                  Container(
-                      width: 48, height: 48,
-                      decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(15)),
-                      child: const Icon(Icons.radar, color: _blue)),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        Text('SMS Monitoring',
-                            style: TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.w800)),
-                        Text('Payment SMS auto gateway-te jabe',
-                            style: TextStyle(
-                                color: Colors.blueGrey, fontSize: 12.5)),
-                      ])),
-                  Switch(value: monitoring, onChanged: _toggleMonitoring),
-                ]),
+              const SizedBox(height: 14),
+              FadeSlideIn(
+                delay: const Duration(milliseconds: 160),
+                child: Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: whiteCard(),
+                  child: Row(children: [
+                    Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                            color: AppColors.soft,
+                            borderRadius: BorderRadius.circular(15)),
+                        child: const Icon(Icons.radar, color: _blue)),
+                    const SizedBox(width: 14),
+                    const Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Text('SMS Monitoring',
+                              style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.ink)),
+                          Text('Payment SMS auto gateway-te jabe',
+                              style: TextStyle(
+                                  color: AppColors.muted, fontSize: 12.5)),
+                        ])),
+                    Switch(value: monitoring, onChanged: _toggleMonitoring),
+                  ]),
+                ),
               ),
               const SizedBox(height: 14),
-              Row(children: [
-                Expanded(
-                    child: FilledButton.icon(
-                        onPressed: () async {
-                          await _channel.invokeMethod('syncNow');
-                          await _refresh();
-                          _toast('Sync done', type: ToastType.success);
-                        },
-                        icon: const Icon(Icons.sync),
-                        label: const Text('Sync now'),
-                        style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16))))),
-                const SizedBox(width: 12),
-                Expanded(
-                    child: OutlinedButton.icon(
-                        onPressed: () async {
-                          api.token = '';
-                          monitoring = false;
-                          await _saveConfig();
-                          setState(() {});
-                        },
-                        icon: const Icon(Icons.link_off),
-                        label: const Text('Unpair'),
-                        style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16))))),
-              ]),
-              const SizedBox(height: 18),
-              const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Recent SMS',
-                      style:
-                          TextStyle(fontSize: 17, fontWeight: FontWeight.w900))),
+              FadeSlideIn(
+                delay: const Duration(milliseconds: 220),
+                child: Row(children: [
+                  Expanded(
+                      child: FilledButton.icon(
+                          onPressed: () async {
+                            await _channel.invokeMethod('syncNow');
+                            await _refresh();
+                            _toast('Sync done', type: ToastType.success);
+                          },
+                          icon: const Icon(Icons.sync),
+                          label: const Text('Sync now'))),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      child: OutlinedButton.icon(
+                          onPressed: () async {
+                            api.token = '';
+                            monitoring = false;
+                            await _saveConfig();
+                            setState(() {});
+                          },
+                          icon: const Icon(Icons.link_off),
+                          label: const Text('Unpair'))),
+                ]),
+              ),
+              const SizedBox(height: 22),
+              const Text('Recent SMS',
+                  style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink)),
               const SizedBox(height: 10),
               if (records.isEmpty)
                 const Padding(
                     padding: EdgeInsets.symmetric(vertical: 28),
-                    child: Text('Ekhono kono payment SMS ashe nai',
-                        style: TextStyle(color: Colors.blueGrey))),
-              ...records.take(8).map((r) => _recordTile(r)),
+                    child: Center(
+                        child: Text('Ekhono kono payment SMS ashe nai',
+                            style: TextStyle(color: AppColors.muted)))),
+              ...records.take(8).toList().asMap().entries.map((e) =>
+                  FadeSlideIn(
+                    delay: Duration(milliseconds: 60 * e.key),
+                    child: _recordTile(e.value),
+                  )),
             ]),
           ),
         ],
@@ -522,31 +494,36 @@ class _HomePageState extends State<HomePage>
   Widget _recordTile(dynamic r) {
     final m = Map<String, dynamic>.from(r as Map);
     final synced = m['synced'] == true;
+    final tone = synced ? AppColors.success : const Color(0xFFD97706);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(15),
-      decoration:
-          BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+      padding: const EdgeInsets.all(14),
+      decoration: whiteCard(radius: 18),
       child: Row(children: [
-        CircleAvatar(
-            backgroundColor: const Color(0xFFEFF6FF),
-            child: Icon(synced ? Icons.cloud_done : Icons.cloud_upload,
-                color: _blue, size: 20)),
-        const SizedBox(width: 13),
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+              color: tone.withValues(alpha: .10),
+              borderRadius: BorderRadius.circular(13)),
+          child: Icon(synced ? Icons.cloud_done_rounded : Icons.cloud_upload_rounded,
+              color: tone, size: 20),
+        ),
+        const SizedBox(width: 12),
         Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${m['sender']}',
-              style: const TextStyle(fontWeight: FontWeight.w800)),
+              style: const TextStyle(
+                  fontWeight: FontWeight.w800, color: AppColors.ink)),
           Text('${m['body']}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.blueGrey, fontSize: 12.5)),
+              style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
         ])),
+        const SizedBox(width: 8),
         Text(synced ? 'Sent' : 'Queued',
             style: TextStyle(
-                color: synced ? Colors.green : Colors.orange,
-                fontWeight: FontWeight.w800,
-                fontSize: 12)),
+                color: tone, fontWeight: FontWeight.w800, fontSize: 12)),
       ]),
     );
   }
@@ -556,49 +533,62 @@ class _HomePageState extends State<HomePage>
       _header(),
       Expanded(
         child: pending.isEmpty
-            ? const Center(
+            ? Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.pending_actions, size: 54, color: _blue),
-                SizedBox(height: 12),
-                Text('Pending payment nai',
-                    style: TextStyle(fontWeight: FontWeight.w800)),
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                      color: AppColors.soft,
+                      borderRadius: BorderRadius.circular(24)),
+                  child: const Icon(Icons.pending_actions, size: 36, color: _blue),
+                ),
+                const SizedBox(height: 14),
+                const Text('Pending payment nai',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w800, color: AppColors.ink)),
               ]))
             : ListView.builder(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                 itemCount: pending.length,
                 itemBuilder: (_, i) {
                   final p = Map<String, dynamic>.from(pending[i] as Map);
-                  final ref = (p['ref'] ?? p['reference'] ?? p['id'] ?? '').toString();
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(17),
-                    decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20)),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('৳${p['amount'] ?? ''}',
-                              style: const TextStyle(
-                                  fontSize: 22, fontWeight: FontWeight.w900)),
-                          Text(
-                              '${p['payment_method'] ?? p['method'] ?? ''} · $ref',
-                              style: const TextStyle(color: Colors.blueGrey)),
-                          const SizedBox(height: 14),
-                          Row(children: [
-                            Expanded(
-                                child: FilledButton.icon(
-                                    onPressed: () => _decide(ref, 'approved'),
-                                    icon: const Icon(Icons.check),
-                                    label: const Text('Approve'))),
-                            const SizedBox(width: 10),
-                            Expanded(
-                                child: OutlinedButton.icon(
-                                    onPressed: () => _decide(ref, 'canceled'),
-                                    icon: const Icon(Icons.close),
-                                    label: const Text('Reject'))),
+                  final ref =
+                      (p['ref'] ?? p['reference'] ?? p['id'] ?? '').toString();
+                  return FadeSlideIn(
+                    delay: Duration(milliseconds: 60 * i),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(18),
+                      decoration: whiteCard(radius: 20),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('৳${p['amount'] ?? ''}',
+                                style: const TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.ink)),
+                            const SizedBox(height: 2),
+                            Text(
+                                '${p['payment_method'] ?? p['method'] ?? ''} · $ref',
+                                style: const TextStyle(color: AppColors.muted)),
+                            const SizedBox(height: 16),
+                            Row(children: [
+                              Expanded(
+                                  child: FilledButton.icon(
+                                      onPressed: () => _decide(ref, 'approved'),
+                                      icon: const Icon(Icons.check),
+                                      label: const Text('Approve'))),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                  child: OutlinedButton.icon(
+                                      onPressed: () => _decide(ref, 'canceled'),
+                                      icon: const Icon(Icons.close),
+                                      label: const Text('Reject'))),
+                            ]),
                           ]),
-                        ]),
+                    ),
                   );
                 }),
       ),
@@ -622,9 +612,10 @@ class _HomePageState extends State<HomePage>
       final r = await api
           .call('pending-payment-decision', {'ref': ref, 'decision': decision});
       final success = Api.ok(r['status']);
-      _toast(success
-          ? 'Done'
-          : (r['message'] ?? 'Permission nai').toString(),
+      _toast(
+          success
+              ? 'Done'
+              : (r['message'] ?? 'Permission nai').toString(),
           type: success ? ToastType.success : ToastType.error);
       await _refresh();
     } catch (_) {
@@ -637,32 +628,30 @@ class _HomePageState extends State<HomePage>
       _header(),
       Expanded(
           child: records.isEmpty
-              ? const Center(child: Text('History khali'))
+              ? const Center(
+                  child: Text('History khali',
+                      style: TextStyle(color: AppColors.muted)))
               : ListView(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                   children: records.map((r) => _recordTile(r)).toList())),
     ]);
   }
 
   Widget _developerPage() {
-    Widget row(IconData icon, String label, String value) => InkWell(
+    Widget row(IconData icon, String label, String value) => PressScale(
           onTap: () async {
             await Clipboard.setData(ClipboardData(text: value));
             _toast('Copied: $value', type: ToastType.success);
           },
-          borderRadius: BorderRadius.circular(16),
           child: Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFDBEAFE))),
+            decoration: whiteCard(radius: 18),
             child: Row(children: [
               Container(
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
+                      color: AppColors.soft,
                       borderRadius: BorderRadius.circular(13)),
                   child: Icon(icon, color: _blue)),
               const SizedBox(width: 14),
@@ -672,35 +661,35 @@ class _HomePageState extends State<HomePage>
                       children: [
                     Text(label,
                         style: const TextStyle(
-                            color: Color(0xFF94A3B8),
+                            color: AppColors.faint,
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 1)),
                     Text(value,
                         style: const TextStyle(
-                            fontWeight: FontWeight.w700, fontSize: 15)),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            color: AppColors.ink)),
                   ])),
-              const Icon(Icons.copy, size: 18, color: Color(0xFF94A3B8)),
+              const Icon(Icons.copy_rounded, size: 18, color: AppColors.faint),
             ]),
           ),
         );
-    return ListView(padding: const EdgeInsets.fromLTRB(22, 54, 22, 30), children: [
-      TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 800),
-        curve: Curves.elasticOut,
-        builder: (_, v, child) => Transform.scale(scale: v, child: child),
+    return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 56, 20, 30),
+        children: [
+      FadeSlideIn(
         child: Center(
           child: Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: const LinearGradient(colors: [_blue, _sky]),
+                border: Border.all(color: AppColors.line),
                 boxShadow: [
                   BoxShadow(
-                      color: _blue.withValues(alpha: .4),
-                      blurRadius: 28,
-                      offset: const Offset(0, 14))
+                      color: _blue.withValues(alpha: .15),
+                      blurRadius: 26,
+                      offset: const Offset(0, 12))
                 ]),
             child: CircleAvatar(
               radius: 58,
@@ -714,24 +703,56 @@ class _HomePageState extends State<HomePage>
       const SizedBox(height: 20),
       const Center(
           child: Text('YUTA',
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900))),
+              style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.ink))),
       const Center(
           child: Text('Developer · Yuta Pay',
-              style: TextStyle(color: Color(0xFF64748B)))),
+              style: TextStyle(color: AppColors.muted))),
       const SizedBox(height: 26),
-      row(Icons.send, 'TELEGRAM', 'https://t.me/yuta_005'),
+      row(Icons.send_rounded, 'TELEGRAM', 'https://t.me/yuta_005'),
       const SizedBox(height: 12),
-      row(Icons.language, 'WEBSITE', 'https://yutadev.cv'),
+      row(Icons.language_rounded, 'WEBSITE', 'https://yutadev.cv'),
       const SizedBox(height: 12),
-      row(Icons.info_outline, 'APP VERSION', 'Yuta Pay 1.0.0'),
+      row(Icons.info_outline_rounded, 'APP VERSION', 'Yuta Pay 1.0.0'),
       const SizedBox(height: 22),
       const Center(
           child: Text('Made with care by YUTA',
-              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12))),
+              style: TextStyle(color: AppColors.faint, fontSize: 12))),
     ]);
   }
 }
 
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.online, required this.pulse});
+  final bool online;
+  final double pulse;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = online ? AppColors.success : AppColors.danger;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+          color: c.withValues(alpha: .10),
+          borderRadius: BorderRadius.circular(999)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: c.withValues(alpha: online ? .5 + .5 * pulse : 1)),
+        ),
+        const SizedBox(width: 6),
+        Text(online ? 'Online' : 'Offline',
+            style: TextStyle(
+                color: c, fontSize: 12, fontWeight: FontWeight.w700)),
+      ]),
+    );
+  }
+}
 
 class PairPage extends StatefulWidget {
   final Api api;
@@ -754,13 +775,16 @@ class _PairPageState extends State<PairPage> {
         hintText: hint,
         prefixIcon: Icon(icon, color: _blue),
         filled: true,
-        fillColor: const Color(0xFFF8FBFF),
+        fillColor: const Color(0xFFF8FAFC),
         border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Color(0xFFDBEAFE))),
+            borderSide: const BorderSide(color: AppColors.line)),
         enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Color(0xFFDBEAFE))),
+            borderSide: const BorderSide(color: AppColors.line)),
+        focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: _blue, width: 1.5)),
       );
 
   void _toast(String m, {ToastType type = ToastType.info}) {
@@ -851,62 +875,50 @@ class _PairPageState extends State<PairPage> {
       );
     }
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFDBEAFE), Colors.white],
-          ),
-        ),
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(26, 44, 26, 30),
-            children: [
-              Center(
-                child: Container(
-                  width: 82,
-                  height: 82,
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 40, 24, 30),
+          children: [
+            FadeSlideIn(
+              child: Column(children: [
+                Container(
+                  width: 78,
+                  height: 78,
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(colors: [_blue, _sky]),
-                    borderRadius: BorderRadius.circular(25),
+                    borderRadius: BorderRadius.circular(24),
                     boxShadow: [
                       BoxShadow(
-                          color: _blue.withValues(alpha: .42),
-                          blurRadius: 30,
-                          offset: const Offset(0, 15))
+                          color: _blue.withValues(alpha: .32),
+                          blurRadius: 26,
+                          offset: const Offset(0, 12))
                     ],
                   ),
                   child: const Center(
                       child: Text('Y',
                           style: TextStyle(
                               color: Colors.white,
-                              fontSize: 42,
+                              fontSize: 40,
                               fontWeight: FontWeight.w900))),
                 ),
-              ),
-              const SizedBox(height: 20),
-              const Center(
-                  child: Text('Yuta Pay',
-                      style: TextStyle(
-                          fontSize: 30, fontWeight: FontWeight.w900))),
-              const Center(
-                  child: Text('Login kore gateway-r sathe connect koro',
-                      style: TextStyle(color: Color(0xFF64748B)))),
-              const SizedBox(height: 30),
-              Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0xFFDBEAFE)),
-                  boxShadow: [
-                    BoxShadow(
-                        color: _blue.withValues(alpha: .1),
-                        blurRadius: 26,
-                        offset: const Offset(0, 12))
-                  ],
-                ),
+                const SizedBox(height: 18),
+                const Text('Yuta Pay',
+                    style: TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.ink)),
+                const SizedBox(height: 4),
+                const Text('Login kore gateway-r sathe connect koro',
+                    style: TextStyle(color: AppColors.muted)),
+              ]),
+            ),
+            const SizedBox(height: 28),
+            FadeSlideIn(
+              delay: const Duration(milliseconds: 120),
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                decoration: whiteCard(radius: 24),
                 child: Column(children: [
                   TextField(
                       controller: _url,
@@ -916,8 +928,8 @@ class _PairPageState extends State<PairPage> {
                   const SizedBox(height: 14),
                   TextField(
                       controller: _path,
-                      decoration:
-                          _dec('Admin path', Icons.admin_panel_settings, '/admin')),
+                      decoration: _dec(
+                          'Admin path', Icons.admin_panel_settings, '/admin')),
                   const SizedBox(height: 14),
                   TextField(
                       controller: _code,
@@ -939,35 +951,27 @@ class _PairPageState extends State<PairPage> {
                                   strokeWidth: 2.4, color: Colors.white))
                           : const Icon(Icons.login),
                       label: const Text('Pair & Login'),
-                      style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 17),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16))),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
                       onPressed: () => setState(() => _scan = true),
                       icon: const Icon(Icons.qr_code_scanner),
                       label: const Text('QR Scan kore Pair koro'),
-                      style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16))),
                     ),
                   ),
                 ]),
               ),
-              const SizedBox(height: 20),
-              const Center(
-                  child: Text(
-                      'Pairing code gateway admin panel-er Devices page theke paba',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5))),
-            ],
-          ),
+            ),
+            const SizedBox(height: 20),
+            const Center(
+                child: Text(
+                    'Pairing code gateway admin panel-er Devices page theke paba',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppColors.faint, fontSize: 12.5))),
+          ],
         ),
       ),
     );
